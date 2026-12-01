@@ -90,8 +90,8 @@ final class RhyviaMapLibreCoordinator: NSObject, MLNMapViewDelegate {
     }
 
     nonisolated func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
+        _ = style
         MainActor.assumeIsolated {
-            self.installSourcesAndLayers(on: style)
             self.syncLayersIfReady(on: mapView)
             if !self.didEmitInitialViewport {
                 self.didEmitInitialViewport = true
