@@ -42,12 +42,19 @@ let package = Package(
         ),
         .target(
             name: "RhyviaAppShell",
-            dependencies: ["RhyviaCore", "RhyviaDesignSystem", "RhyviaNetworking", "RhyviaAuth"],
+            dependencies: [
+                "RhyviaCore",
+                "RhyviaDesignSystem",
+                "RhyviaNetworking",
+                "RhyviaAuth",
+                "RhyviaPersistence",
+            ],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
             name: "RhyviaCoreTests",
             dependencies: ["RhyviaCore"],
+            resources: [.copy("Fixtures")],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
@@ -62,8 +69,19 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
+            name: "RhyviaPersistenceTests",
+            dependencies: ["RhyviaPersistence", "RhyviaCore"],
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .testTarget(
             name: "RhyviaAppShellTests",
-            dependencies: ["RhyviaAppShell"],
+            dependencies: [
+                "RhyviaAppShell",
+                "RhyviaCore",
+                "RhyviaDesignSystem",
+                "RhyviaNetworking",
+                "RhyviaPersistence",
+            ],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
     ]

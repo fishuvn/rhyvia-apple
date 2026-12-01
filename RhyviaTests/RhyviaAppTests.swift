@@ -34,4 +34,20 @@ struct RhyviaAppTests {
         )
         #expect(VersionGateEvaluator.evaluate(currentBuild: 1, meta: meta) == .upToDate)
     }
+
+    @Test("Builds YouTube gameplay search URLs with exact backend parity on iOS/iPadOS")
+    func verifiesYoutubeParityOnSimulator() {
+        let url = YoutubeQueryBuilder.buildGameplaySearchURL(
+            gameName: "maimai DX",
+            title: "☆*:.｡. o(≧▽≦)o .｡.:*☆",
+            difficulty: "MASTER",
+            chartType: "DX"
+        )
+        let expected = "https://www.youtube.com/results?search_query="
+            + "maimai+DX+%E2%98%86*%3A.%EF%BD%A1.+o%28%E2%89%A7%E2%96%BD%E2%89%A6%29o+"
+            + ".%EF%BD%A1.%3A*%E2%98%86+MASTER+DX+gameplay"
+        #expect(url == expected)
+        #expect(YoutubeQueryBuilder.sanitizeCuratedYoutubeURL("javascript:alert(1)") == nil)
+        #expect(YoutubeQueryBuilder.parseLevelValue("13+") == 13.7)
+    }
 }

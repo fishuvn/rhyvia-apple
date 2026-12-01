@@ -16,7 +16,7 @@ Native Swift 6 + SwiftUI application for RHYVIA on iPhone and iPad (`iOS 17.0+` 
 - `SwiftData` `@ModelActor` bounded read-through cache foundation with account-scoped wipe.
 - `PrivacyInfo.xcprivacy`, `Info.plist`, Associated Domains (`applinks:rhyvia.app`), and zero-secret `.xcconfig` templates.
 
-> **Host Limitation Notice:** This repository was authored on a Linux workspace that cannot run Xcode or iOS/iPadOS simulators. Compilation, Swift 6 concurrency checks, and simulator tests **must execute on GitHub Actions `macos-15`** (or a macOS machine). Full Games, Songs, Maps, Venues, Forum, Moderation, and Push features belong to Milestones M2–M6.
+> **Milestone M2 Implemented:** Games Directory, Song & Chart DB (`GET /api/songs` search, facets, sorting, pagination, chart details), YouTube gameplay query parity (`YoutubeQueryBuilder`), and SwiftData `@ModelActor` bounded offline cache (500-song deterministic LRU + cascade chart cleanup + 24h games TTL). See [docs/M2_CATALOG_AND_CACHE.md](./docs/M2_CATALOG_AND_CACHE.md). Compilation, Swift 6 concurrency checks, and iPhone/iPad simulator tests execute on GitHub Actions `macos-15`. Full Maps, Venues, Forum, Moderation, and Push features belong to Milestones M3–M6.
 
 See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) and [docs/DEPENDENCY_UPGRADES.md](./docs/DEPENDENCY_UPGRADES.md).
 

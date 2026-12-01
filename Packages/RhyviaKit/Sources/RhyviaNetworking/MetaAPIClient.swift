@@ -29,6 +29,15 @@ public struct RhyviaEnvironment: Equatable, Sendable {
     public var metaEndpointURL: URL? {
         URL(string: "\(webOrigin.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/api/v1/meta")
     }
+
+    public var songsEndpointURL: URL? {
+        URL(string: "\(webOrigin.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/api/songs")
+    }
+
+    public var supabaseRestGamesURL: URL? {
+        guard isSupabaseConfigured else { return nil }
+        return URL(string: "\(supabaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/rest/v1/games")
+    }
 }
 
 public protocol HTTPDataLoader: Sendable {

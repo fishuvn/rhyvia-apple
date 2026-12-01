@@ -1,6 +1,8 @@
 import SwiftUI
+import RhyviaCore
 import RhyviaDesignSystem
 import RhyviaNetworking
+import RhyviaPersistence
 
 public enum TopLevelDestination: String, CaseIterable, Identifiable, Sendable {
     case map
@@ -40,16 +42,37 @@ public enum TopLevelDestination: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Adaptive iPhone (`TabView`) and iPad (`NavigationSplitView` + keyboard shortcuts) root shell.
+/// Adaptive iPhone (`TabView`) and iPad (`NavigationSplitView`) root shell.
+/// M2 wires Games Directory and Song & Chart DB; M3–M6 keep clean milestone placeholders.
 public struct AdaptiveRootView: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
-    @State private var selectedDestination: TopLevelDestination = .map
+    @State private var selectedDestination: TopLevelDestination = .games
+    @State private var catalogStore: CatalogFeatureStore
     private let environment: RhyviaEnvironment
 
-    public init(environment: RhyviaEnvironment) {
+    public init(
+        environment: RhyviaEnvironment,
+        catalogRepository: (any CatalogRepositoryProtocol)? = nil
+    ) {
         self.environment = environment
+        let resolvedRepo: any CatalogRepositoryProtocol
+        if let catalogRepository {
+            resolvedRepo = catalogRepository
+        } else {
+            let apiClient = CatalogAPIClient(environment: environment, appVersion: "0.2.0")
+            let cache: any CatalogCacheProtocol
+            if let container = try? RhyviaCacheStore.makeContainer(inMemory: false) {
+                cache = RhyviaCacheStore(modelContainer: container)
+            } else if let fallback = try? RhyviaCacheStore.makeContainer(inMemory: true) {
+                cache = RhyviaCacheStore(modelContainer: fallback)
+            } else {
+                cache = EphemeralCatalogCache()
+            }
+            resolvedRepo = DefaultCatalogRepository(remote: apiClient, cache: cache, environment: environment)
+        }
+        _catalogStore = State(initialValue: CatalogFeatureStore(repository: resolvedRepo))
     }
 
     public var body: some View {
@@ -71,7 +94,7 @@ public struct AdaptiveRootView: View {
         TabView(selection: $selectedDestination) {
             ForEach(TopLevelDestination.allCases) { destination in
                 NavigationStack {
-                    DestinationFoundationView(destination: destination, environment: environment)
+                    destinationContent(for: destination)
                 }
                 .tabItem {
                     Label(destination.title, systemImage: destination.symbolName)
@@ -101,9 +124,26 @@ public struct AdaptiveRootView: View {
             }
             .navigationTitle("RHYVIA")
         } detail: {
-            DestinationFoundationView(destination: selectedDestination, environment: environment)
+            NavigationStack {
+                destinationContent(for: selectedDestination)
+            }
         }
         .navigationSplitViewStyle(.balanced)
+    }
+
+    @ViewBuilder
+    private func destinationContent(for destination: TopLevelDestination) -> some View {
+        switch destination {
+        case .games:
+            GamesDirectoryView(store: catalogStore) { game in
+                selectedDestination = .songs
+                Task { await catalogStore.openGameSongs(slug: game.slug) }
+            }
+        case .songs:
+            SongsBrowserView(store: catalogStore)
+        case .map, .community, .profile:
+            DestinationFoundationView(destination: destination, environment: environment)
+        }
     }
 }
 
@@ -129,4 +169,18 @@ private struct DestinationFoundationView: View {
         .padding(20)
         .navigationTitle("RHYVIA · \(destination.title)")
     }
+}
+
+private actor EphemeralCatalogCache: CatalogCacheProtocol {
+    func readGames(now: Date) -> CachedGamesSnapshot {
+        CachedGamesSnapshot(games: [], cachedAt: nil, isStale: true)
+    }
+
+    func saveGames(_ games: [Game], fetchedAt: Date, cachedAt: Date) -> Bool { false }
+    func upsertSongs(_ songs: [Song], accessedAt: Date, fetchedAt: Date) {}
+    func touchSong(id: String, accessedAt: Date) {}
+    func readSong(id: String) -> Song? { nil }
+    func queryCachedSongs(_ query: SongSearchQuery) -> SongSearchResponse { SongSearchResponse() }
+    func songCount() -> Int { 0 }
+    func chartCount() -> Int { 0 }
 }
