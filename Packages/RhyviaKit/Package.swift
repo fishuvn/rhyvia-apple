@@ -77,6 +77,7 @@ let package = Package(
             name: "RhyviaAppShellTests",
             dependencies: [
                 "RhyviaAppShell",
+                "RhyviaAuth",
                 "RhyviaCore",
                 "RhyviaDesignSystem",
                 "RhyviaNetworking",

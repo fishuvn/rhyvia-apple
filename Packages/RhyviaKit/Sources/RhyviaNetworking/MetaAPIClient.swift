@@ -51,6 +51,18 @@ public struct RhyviaEnvironment: Equatable, Sendable {
         guard isSupabaseConfigured else { return nil }
         return URL(string: "\(supabaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/rest/v1/games")
     }
+
+    public func supabaseRestTableURL(_ table: String) -> URL? {
+        guard isSupabaseConfigured else { return nil }
+        return URL(string: "\(supabaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/rest/v1/\(table)")
+    }
+
+    public func supabaseRPCURL(_ rpcName: String) -> URL? {
+        guard isSupabaseConfigured else { return nil }
+        return URL(
+            string: "\(supabaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/rest/v1/rpc/\(rpcName)"
+        )
+    }
 }
 
 public protocol HTTPDataLoader: Sendable {
