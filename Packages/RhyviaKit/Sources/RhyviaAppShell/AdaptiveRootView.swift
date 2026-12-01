@@ -81,9 +81,20 @@ public struct AdaptiveRootView: View {
         }
     }
 
+    private var splitSelection: Binding<TopLevelDestination?> {
+        Binding(
+            get: { selectedDestination },
+            set: { newValue in
+                if let newValue {
+                    selectedDestination = newValue
+                }
+            }
+        )
+    }
+
     private var iPadSplitShell: some View {
         NavigationSplitView {
-            List(TopLevelDestination.allCases, selection: $selectedDestination) { destination in
+            List(TopLevelDestination.allCases, selection: splitSelection) { destination in
                 NavigationLink(value: destination) {
                     Label(destination.title, systemImage: destination.symbolName)
                 }
