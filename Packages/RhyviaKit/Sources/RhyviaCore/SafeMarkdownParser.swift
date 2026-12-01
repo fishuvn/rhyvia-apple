@@ -145,16 +145,16 @@ public enum SafeMarkdownParser {
         let rest = String(line.dropFirst(3)).trimmingCharacters(in: .whitespaces)
         if rest.isEmpty { return .some(nil) }
         guard rest.count <= 24 else { return nil }
-        let valid = rest.allSatisfy { ch in
-            ch.isASCII && (ch.isLetter || ch.isNumber || ch == "_" || ch == "+" || ch == "-")
+        let valid = rest.allSatisfy { char in
+            char.isASCII && (char.isLetter || char.isNumber || char == "_" || char == "+" || char == "-")
         }
         return valid ? .some(rest) : nil
     }
 
     private static func matchHeading(_ line: String) -> (level: Int, content: String)? {
         var level = 0
-        for ch in line {
-            if ch == "#" { level += 1 } else { break }
+        for char in line {
+            if char == "#" { level += 1 } else { break }
         }
         guard (1...3).contains(level) else { return nil }
         let rest = line.dropFirst(level)
@@ -168,8 +168,10 @@ public enum SafeMarkdownParser {
         let content = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
         return content.isEmpty ? nil : content
     }
+}
 
-    public static func parseInlines(_ input: String, depth: Int = 0) -> [SafeInline] {
+public extension SafeMarkdownParser {
+    static func parseInlines(_ input: String, depth: Int = 0) -> [SafeInline] {
         let chars = Array(input)
         var out: [SafeInline] = []
         var parenMemo: [Int: Int] = [:]
@@ -189,7 +191,37 @@ public enum SafeMarkdownParser {
         return out
     }
 
-    private static func tryParseCode(_ chars: [Character], start: Int, out: inout [SafeInline]) -> Int? {
+    static func extractSafeLinks(_ blocks: [SafeBlock]) -> [String] {
+        var links: [String] = []
+        for block in blocks {
+            switch block {
+            case .heading(_, let inlines), .paragraph(let inlines):
+                collectLinks(inlines, into: &links)
+            case .bulletList(let items):
+                for item in items { collectLinks(item, into: &links) }
+            case .codeBlock:
+                break
+            }
+        }
+        return links
+    }
+
+    static func extractPlainText(_ blocks: [SafeBlock]) -> String {
+        blocks.map { block in
+            switch block {
+            case .heading(_, let inlines), .paragraph(let inlines):
+                flattenInlines(inlines)
+            case .bulletList(let items):
+                items.map(flattenInlines).joined(separator: "\n")
+            case .codeBlock(_, let code):
+                code
+            }
+        }.joined(separator: "\n")
+    }
+}
+
+private extension SafeMarkdownParser {
+    static func tryParseCode(_ chars: [Character], start: Int, out: inout [SafeInline]) -> Int? {
         guard chars[start] == "`" else { return nil }
         var end = start + 1
         while end < chars.count && chars[end] != "`" { end += 1 }
@@ -198,7 +230,7 @@ public enum SafeMarkdownParser {
         return end + 1
     }
 
-    private static func tryParseLink(
+    static func tryParseLink(
         _ chars: [Character],
         start: Int,
         memo: inout [Int: Int],
@@ -222,7 +254,7 @@ public enum SafeMarkdownParser {
         return closeParen + 1
     }
 
-    private static func tryParseBold(
+    static func tryParseBold(
         _ chars: [Character],
         start: Int,
         depth: Int,
@@ -246,22 +278,22 @@ public enum SafeMarkdownParser {
         return nil
     }
 
-    private static func findMatchingParen(_ chars: [Character], openIndex: Int, memo: inout [Int: Int]) -> Int {
+    static func findMatchingParen(_ chars: [Character], openIndex: Int, memo: inout [Int: Int]) -> Int {
         if let cached = memo[openIndex] { return cached }
         let limit = min(chars.count, openIndex + maxURLLength + 2)
         var depth = 0
         var matched = -1
         for idx in openIndex..<limit {
-            let ch = chars[idx]
-            if ch == "(" {
+            let char = chars[idx]
+            if char == "(" {
                 depth += 1
-            } else if ch == ")" {
+            } else if char == ")" {
                 depth -= 1
                 if depth == 0 {
                     matched = idx
                     break
                 }
-            } else if ch == "\n" {
+            } else if char == "\n" {
                 break
             }
         }
@@ -269,7 +301,7 @@ public enum SafeMarkdownParser {
         return matched
     }
 
-    private static func appendText(_ out: inout [SafeInline], _ text: String) {
+    static func appendText(_ out: inout [SafeInline], _ text: String) {
         guard !text.isEmpty else { return }
         if case .text(let prev) = out.last {
             out[out.count - 1] = .text(prev + text)
@@ -278,22 +310,7 @@ public enum SafeMarkdownParser {
         }
     }
 
-    public static func extractSafeLinks(_ blocks: [SafeBlock]) -> [String] {
-        var links: [String] = []
-        for block in blocks {
-            switch block {
-            case .heading(_, let inlines), .paragraph(let inlines):
-                collectLinks(inlines, into: &links)
-            case .bulletList(let items):
-                for item in items { collectLinks(item, into: &links) }
-            case .codeBlock:
-                break
-            }
-        }
-        return links
-    }
-
-    private static func collectLinks(_ inlines: [SafeInline], into out: inout [String]) {
+    static func collectLinks(_ inlines: [SafeInline], into out: inout [String]) {
         for inline in inlines {
             switch inline {
             case .link(_, let href): out.append(href)
@@ -303,20 +320,7 @@ public enum SafeMarkdownParser {
         }
     }
 
-    public static func extractPlainText(_ blocks: [SafeBlock]) -> String {
-        blocks.map { block in
-            switch block {
-            case .heading(_, let inlines), .paragraph(let inlines):
-                flattenInlines(inlines)
-            case .bulletList(let items):
-                items.map(flattenInlines).joined(separator: "\n")
-            case .codeBlock(_, let code):
-                code
-            }
-        }.joined(separator: "\n")
-    }
-
-    private static func flattenInlines(_ inlines: [SafeInline]) -> String {
+    static func flattenInlines(_ inlines: [SafeInline]) -> String {
         inlines.map { inline in
             switch inline {
             case .text(let text): text

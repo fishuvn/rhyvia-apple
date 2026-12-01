@@ -83,8 +83,8 @@ public struct ProfileEditDraft: Equatable, Sendable {
 
     public func validate() -> String? {
         let norm = normalized()
-        let validUsername = (3...32).contains(norm.username.count) && norm.username.allSatisfy { ch in
-            ch.isASCII && (ch.isLetter || ch.isNumber || ch == "_" || ch == "-")
+        let validUsername = (3...32).contains(norm.username.count) && norm.username.allSatisfy { char in
+            char.isASCII && (char.isLetter || char.isNumber || char == "_" || char == "-")
         }
         if !validUsername {
             return "Username must be 3-32 characters (letters, numbers, _ or -)."
