@@ -137,6 +137,7 @@ extension RhyviaCacheStore: VenueCacheProtocol {
         let encoded = try encoder.encode(detail)
         guard let payloadJSON = String(data: encoded, encoding: .utf8) else { return }
 
+        let cleanSlug = detail.venue.slug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         do {
             let venueID = detail.venue.id
             let predicate = #Predicate<CachedRecentVenue> { $0.id == venueID }
@@ -144,7 +145,7 @@ extension RhyviaCacheStore: VenueCacheProtocol {
                 if fetchedAt < existing.fetchedAt {
                     return
                 }
-                existing.slug = detail.venue.slug
+                existing.slug = cleanSlug
                 existing.name = detail.venue.name
                 existing.city = detail.venue.city
                 existing.countryCode = detail.venue.countryCode
@@ -155,7 +156,7 @@ extension RhyviaCacheStore: VenueCacheProtocol {
                 modelContext.insert(
                     CachedRecentVenue(
                         id: detail.venue.id,
-                        slug: detail.venue.slug,
+                        slug: cleanSlug,
                         name: detail.venue.name,
                         city: detail.venue.city,
                         countryCode: detail.venue.countryCode,
@@ -174,7 +175,8 @@ extension RhyviaCacheStore: VenueCacheProtocol {
     }
 
     public func readRecentVenueDetail(slug: String, now: Date) -> CachedVenueDetailSnapshot? {
-        let predicate = #Predicate<CachedRecentVenue> { $0.slug == slug }
+        let normalizedSlug = slug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let predicate = #Predicate<CachedRecentVenue> { $0.slug == normalizedSlug }
         guard let row = (try? modelContext.fetch(FetchDescriptor<CachedRecentVenue>(predicate: predicate)))?.first,
               let data = row.payloadJSON.data(using: .utf8),
               let detail = try? JSONDecoder().decode(PublicVenueDetailResponse.self, from: data) else {

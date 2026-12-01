@@ -88,9 +88,15 @@ public struct DefaultVenueRepository: VenueRepositoryProtocol, Sendable {
                 return .failure(error)
             }
             let cached = await cache.readViewportVenues(bounds: query.bounds, now: now)
-            if !cached.venues.isEmpty, let fetchedAt = cached.fetchedAt {
+            let matched = Self.filterCachedVenues(
+                cached.venues,
+                statusFilter: query.statusFilter,
+                keyword: query.keyword,
+                limit: query.limit
+            )
+            if !matched.isEmpty, let fetchedAt = cached.fetchedAt {
                 return .cached(
-                    venues: cached.venues,
+                    venues: matched,
                     fetchedAt: fetchedAt,
                     isStale: true,
                     isOfflineFallback: true,
@@ -130,9 +136,17 @@ public struct DefaultVenueRepository: VenueRepositoryProtocol, Sendable {
                 radiusKm: query.radiusKm,
                 now: now
             )
-            if !cached.venues.isEmpty, let fetchedAt = cached.fetchedAt {
+            let matched = Array(
+                Self.filterCachedVenues(
+                    cached.venues,
+                    statusFilter: query.statusFilter,
+                    keyword: query.keyword,
+                    limit: query.offset + query.limit
+                ).dropFirst(max(0, query.offset))
+            )
+            if !matched.isEmpty, let fetchedAt = cached.fetchedAt {
                 return .cached(
-                    venues: cached.venues,
+                    venues: matched,
                     fetchedAt: fetchedAt,
                     isStale: true,
                     isOfflineFallback: true,
@@ -164,5 +178,30 @@ public struct DefaultVenueRepository: VenueRepositoryProtocol, Sendable {
             }
             return .failure(error)
         }
+    }
+
+    private static func filterCachedVenues(
+        _ venues: [VenueSummary],
+        statusFilter: VenueStatusFilter,
+        keyword: String,
+        limit: Int
+    ) -> [VenueSummary] {
+        let trimmedKeyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filtered = venues.filter { venue in
+            if statusFilter == .openAndTempClosed && venue.status == .permanentlyClosed {
+                return false
+            }
+            if let wire = statusFilter.wireValue, wire != "all", venue.status.rawValue != wire {
+                return false
+            }
+            if !trimmedKeyword.isEmpty {
+                let haystack = "\(venue.name) \(venue.city) \(venue.address)".lowercased()
+                if !haystack.contains(trimmedKeyword) {
+                    return false
+                }
+            }
+            return true
+        }
+        return Array(filtered.prefix(max(1, limit)))
     }
 }

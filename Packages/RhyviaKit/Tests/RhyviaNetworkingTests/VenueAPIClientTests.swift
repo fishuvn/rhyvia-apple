@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 import RhyviaCore
@@ -27,11 +28,21 @@ struct VenueAPIClientTests {
         oauthCallbackScheme: "rhyvia"
     )
 
+    private let expectedChecksums: [String: String] = [
+        "venues-bounds.v1": "ac932a16c41ae8a2305ed4ae73bd765f91cb2d200d6ea974820bf7551989a2f6",
+        "venue-detail.v1": "96ee0d8ff6646f4ecd7bbd3649566857d4396b1915578bccaf108560505875a5",
+    ]
+
     private func loadFixture(_ name: String) throws -> Data {
         let url = try #require(
             Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures")
         )
-        return try Data(contentsOf: url)
+        let data = try Data(contentsOf: url)
+        if let expected = expectedChecksums[name] {
+            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            #expect(digest == expected)
+        }
+        return data
     }
 
     @Test("Decodes shared venues-bounds.v1.json fixture and forwards filter query params")
@@ -98,7 +109,7 @@ struct VenueAPIClientTests {
         }
         let client = VenueAPIClient(loader: loader, environment: environment, appVersion: "0.3.0")
 
-        let response = try await client.fetchVenueDetail(slug: "gigo-shibuya").get()
+        let response = try await client.fetchVenueDetail(slug: " GiGO-Shibuya ").get()
         #expect(response.cacheMaxAgeSeconds == 60)
         #expect(response.payload.venue.slug == "gigo-shibuya")
         #expect(response.payload.venue.totalCabinetCount == 2)

@@ -189,7 +189,10 @@ extension VenueDiscoveryStore {
     func recomputeClustering() {
         let filter = activeFilterOptions
         let userLoc = userLocation
-        var filtered: [VenueSummary] = rawVenues
+        let statusScopedVenues = statusFilter == .openAndTempClosed
+            ? rawVenues.filter { $0.status != .permanentlyClosed }
+            : rawVenues
+        var filtered: [VenueSummary] = statusScopedVenues
             .filter { CabinetClusterEngine.computeEffectiveCabinetCount(venue: $0, filter: filter).included }
             .map { venue in
                 guard let fix = userLoc else { return venue.withDistanceKm(nil) }
@@ -215,7 +218,7 @@ extension VenueDiscoveryStore {
         let zoom = liveViewport?.zoom ?? searchedViewport?.zoom ?? Self.defaultZoom
         clusterOutput = CabinetClusterEngine.clusterVenues(
             ClusterInput(
-                venues: rawVenues,
+                venues: statusScopedVenues,
                 zoom: zoom,
                 filter: filter,
                 totalInBounds: totalInBounds,

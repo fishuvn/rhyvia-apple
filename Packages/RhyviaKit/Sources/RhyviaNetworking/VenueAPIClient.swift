@@ -141,10 +141,11 @@ public struct VenueAPIClient: VenueRemoteDataSource, Sendable {
     public func fetchVenueDetail(
         slug: String
     ) async throws -> Result<VenueHTTPResponse<PublicVenueDetailResponse>, AppError> {
-        guard VenueSlugValidator.isValid(slug) else {
+        let cleanSlug = slug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard VenueSlugValidator.isValid(cleanSlug) else {
             return .failure(AppError(code: .validationError, message: "Invalid venue slug."))
         }
-        guard let url = environment.venueDetailEndpointURL(slug: slug) else {
+        guard let url = environment.venueDetailEndpointURL(slug: cleanSlug) else {
             return .failure(AppError(code: .validationError, message: "Invalid venue detail URL."))
         }
         return try await performJSONRequest(

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import RhyviaCore
@@ -80,6 +81,8 @@ struct CabinetClusterEngineGoldenTests {
             )
         )
         let data = try Data(contentsOf: url)
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        #expect(digest == "3c0651c9c58ad2e967b62590007ce80209e4b73bbef9981593c14b0c91d82c4c")
         return try JSONDecoder().decode(GoldenFixtureFile.self, from: data)
     }
 
