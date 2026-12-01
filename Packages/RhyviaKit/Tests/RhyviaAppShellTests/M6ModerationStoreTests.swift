@@ -139,16 +139,16 @@ private actor FakeM6ModerationRemote: ModerationRemoteDataSource {
 @Suite("M6 Moderation Store, Authorization & Safety Lifecycle")
 struct M6ModerationStoreTests {
     private let modSession = StoredAuthSession(
+        userID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         accessToken: "jwt-mod",
         refreshToken: "ref-mod",
-        expiresAtEpochSec: 4_000_000_000,
-        userID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        expiresAtEpochSec: 4_000_000_000
     )
     private let otherSession = StoredAuthSession(
+        userID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
         accessToken: "jwt-other",
         refreshToken: "ref-other",
-        expiresAtEpochSec: 4_000_000_000,
-        userID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        expiresAtEpochSec: 4_000_000_000
     )
 
     private func makeProfile(role: String, isBanned: Bool = false) -> UserProfile {
