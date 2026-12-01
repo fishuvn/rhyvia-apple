@@ -19,3 +19,10 @@ Native Swift 6 + SwiftUI application for RHYVIA on iPhone and iPad (`iOS 17.0+` 
 > **Host Limitation Notice:** This repository was authored on a Linux workspace that cannot run Xcode or iOS/iPadOS simulators. Compilation, Swift 6 concurrency checks, and simulator tests **must execute on GitHub Actions `macos-15`** (or a macOS machine). Full Games, Songs, Maps, Venues, Forum, Moderation, and Push features belong to Milestones M2–M6.
 
 See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) and [docs/DEPENDENCY_UPGRADES.md](./docs/DEPENDENCY_UPGRADES.md).
+
+## License, Trademarks & Third-Party Notices
+
+- **Code License:** [Apache License 2.0](LICENSE) applies to RHYVIA's original source code in this repository. See [NOTICE](NOTICE).
+- **Trademarks:** RHYVIA's name, logos, and app icons are **not** granted under Apache-2.0. See [TRADEMARKS.md](TRADEMARKS.md).
+- **Third-Party Notices:** Third-party Swift packages (including MapLibre Native iOS BSD-2-Clause and `supabase-swift` MIT) and Apple SDKs retain their own licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Full transitive `Package.resolved` license auditing is required on the first successful `macos-15` CI run, and an in-app Open Source Licenses screen is required before M7 App Store release.
+- **Contributing:** DCO sign-off (`git commit -s`) is required. See [CONTRIBUTING.md](CONTRIBUTING.md) and [DCO.md](DCO.md).
