@@ -1,0 +1,82 @@
+name: Apple PR Validation (GitHub Actions macos-15)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: rhyvia-apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Pin Xcode, SwiftLint, Swift 6 Strict Concurrency, iPhone & iPad Simulator Tests
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Pin explicit Xcode 16.4 toolchain
+        run: |
+          if [[ -d "/Applications/Xcode_16.4.app/Contents/Developer" ]]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+          else
+            echo "Available Xcode installations:"
+            ls -d /Applications/Xcode*.app
+            echo "ERROR: Expected pinned Xcode_16.4.app on macos-15 runner." >&2
+            exit 1
+          fi
+          xcodebuild -version
+          swift --version
+
+      - name: Security & Privacy Policy Gate (zero secrets, no Always location, no ATS bypass)
+        run: |
+          if grep -rnE "service_role|NSLocationAlwaysAndWhenInUseUsageDescription|NSUserTrackingUsageDescription|NSAllowsArbitraryLoads" Rhyvia/ Packages/ Config/; then
+            echo "Prohibited privacy key, ATS bypass, or secret marker detected." >&2
+            exit 1
+          fi
+          test -f Rhyvia/PrivacyInfo.xcprivacy
+          plutil -lint Rhyvia/Info.plist
+          plutil -lint Rhyvia/PrivacyInfo.xcprivacy
+          plutil -lint Rhyvia/Rhyvia.entitlements
+
+      - name: Install SwiftLint & XcodeGen
+        run: brew install swiftlint xcodegen
+
+      - name: Run SwiftLint (strict)
+        run: swiftlint lint --strict
+
+      - name: Run RhyviaKit Swift 6 Package Tests (Strict Concurrency Complete)
+        working-directory: Packages/RhyviaKit
+        run: swift test -Xswiftc -strict-concurrency=complete
+
+      - name: Generate Xcode project from pinned project.yml
+        run: xcodegen generate
+
+      - name: Build & Test on iPhone Simulator (iOS 18)
+        run: |
+          xcodebuild test \
+            -project Rhyvia.xcodeproj \
+            -scheme Rhyvia \
+            -destination "platform=iOS Simulator,name=iPhone 16,OS=latest" \
+            -resultBundlePath build/iPhone.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build & Test on iPad Simulator (iPadOS 18)
+        run: |
+          xcodebuild test \
+            -project Rhyvia.xcodeproj \
+            -scheme Rhyvia \
+            -destination "platform=iOS Simulator,name=iPad Pro 13-inch (M4),OS=latest" \
+            -resultBundlePath build/iPad.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload Simulator Test Results (.xcresult)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-simulator-xcresults
+          path: build/*.xcresult
+          retention-days: 14

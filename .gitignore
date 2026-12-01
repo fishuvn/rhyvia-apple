@@ -1,0 +1,26 @@
+# Xcode & SwiftPM
+.build/
+.swiftpm/
+DerivedData/
+build/
+*.xcarchive
+*.ipa
+*.dSYM.zip
+*.xcresult
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+xcuserdata/
+Rhyvia.xcodeproj/
+
+# Signing & Secrets (NEVER commit)
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+*.keychain-db
+Config/LocalOverrides.xcconfig
+.env
+.env.*
+
+# OS
+.DS_Store

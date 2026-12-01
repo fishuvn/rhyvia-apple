@@ -1,0 +1,27 @@
+included:
+  - Rhyvia
+  - Packages/RhyviaKit/Sources
+  - Packages/RhyviaKit/Tests
+
+excluded:
+  - .build
+  - DerivedData
+  - build
+
+opt_in_rules:
+  - empty_count
+  - explicit_init
+  - first_where
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+
+disabled_rules:
+  - trailing_comma
+
+line_length:
+  warning: 120
+  error: 140
+
+force_cast: error
+force_try: error
+force_unwrapping: error

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>$(DEVELOPMENT_LANGUAGE)</string>
+    <key>CFBundleDisplayName</key>
+    <string>RHYVIA</string>
+    <key>CFBundleExecutable</key>
+    <string>$(EXECUTABLE_NAME)</string>
+    <key>CFBundleIdentifier</key>
+    <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>$(PRODUCT_NAME)</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>$(MARKETING_VERSION)</string>
+    <key>CFBundleVersion</key>
+    <string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>CFBundleURLName</key>
+            <string>app.rhyvia.auth</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>$(RHYVIA_OAUTH_SCHEME)</string>
+            </array>
+        </dict>
+    </array>
+    <key>LSRequiresIPhoneOS</key>
+    <true/>
+    <key>RhyviaEnvironmentName</key>
+    <string>$(RHYVIA_ENV_NAME)</string>
+    <key>RhyviaWebOrigin</key>
+    <string>$(RHYVIA_WEB_ORIGIN)</string>
+    <key>RhyviaSupabaseURL</key>
+    <string>$(RHYVIA_SUPABASE_URL)</string>
+    <key>RhyviaSupabaseAnonKey</key>
+    <string>$(RHYVIA_SUPABASE_ANON_KEY)</string>
+    <key>RhyviaOAuthScheme</key>
+    <string>$(RHYVIA_OAUTH_SCHEME)</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>RHYVIA uses your location while the app is open to find nearby rhythm-game arcades. Location is optional and never stored on our servers.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>RHYVIA uses the camera only when you choose to photograph an arcade cabinet or attach issue evidence.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>RHYVIA accesses selected photos or videos only when you upload venue photos or cabinet issue reports.</string>
+    <key>UIApplicationSceneManifest</key>
+    <dict>
+        <key>UIApplicationSupportsMultipleScenes</key>
+        <true/>
+    </dict>
+    <key>UILaunchScreen</key>
+    <dict/>
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
+    <key>UISupportedInterfaceOrientations~ipad</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationPortraitUpsideDown</string>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
+</dict>
+</plist>

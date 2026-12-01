@@ -1,0 +1,97 @@
+import Foundation
+import RhyviaCore
+
+public struct RhyviaEnvironment: Equatable, Sendable {
+    public let name: String
+    public let webOrigin: String
+    public let supabaseURL: String
+    public let supabaseAnonKey: String
+    public let oauthCallbackScheme: String
+
+    public init(
+        name: String,
+        webOrigin: String,
+        supabaseURL: String,
+        supabaseAnonKey: String,
+        oauthCallbackScheme: String
+    ) {
+        self.name = name
+        self.webOrigin = webOrigin
+        self.supabaseURL = supabaseURL
+        self.supabaseAnonKey = supabaseAnonKey
+        self.oauthCallbackScheme = oauthCallbackScheme
+    }
+
+    public var isSupabaseConfigured: Bool {
+        supabaseURL.hasPrefix("https://") && !supabaseAnonKey.isEmpty
+    }
+
+    public var metaEndpointURL: URL? {
+        URL(string: "\(webOrigin.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/api/v1/meta")
+    }
+}
+
+public protocol HTTPDataLoader: Sendable {
+    func data(for request: URLRequest) async throws -> (Data, URLResponse)
+}
+
+extension URLSession: HTTPDataLoader {}
+
+public struct MetaAPIClient: Sendable {
+    private let loader: any HTTPDataLoader
+    private let environment: RhyviaEnvironment
+    private let appVersion: String
+    private let decoder: JSONDecoder
+
+    public init(
+        loader: any HTTPDataLoader = URLSession.shared,
+        environment: RhyviaEnvironment,
+        appVersion: String
+    ) {
+        self.loader = loader
+        self.environment = environment
+        self.appVersion = appVersion
+        self.decoder = JSONDecoder()
+    }
+
+    public func fetchMeta() async -> Result<MobileMetaResponse, AppError> {
+        guard let url = environment.metaEndpointURL else {
+            return .failure(AppError(code: .validationError, message: "Invalid meta endpoint URL."))
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 15
+        request.setValue("ios", forHTTPHeaderField: "X-Rhyvia-Platform")
+        request.setValue(appVersion, forHTTPHeaderField: "X-Rhyvia-App-Version")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        do {
+            let (data, response) = try await loader.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                return .failure(AppError(code: .unavailable, message: "Unexpected non-HTTP response.", retryable: true))
+            }
+            guard (200..<300).contains(http.statusCode) else {
+                return .failure(
+                    AppError(
+                        code: .unavailable,
+                        message: "Compatibility check failed with HTTP \(http.statusCode).",
+                        retryable: http.statusCode >= 500 || http.statusCode == 429
+                    )
+                )
+            }
+            let decoded = try decoder.decode(MobileMetaResponse.self, from: data)
+            return .success(decoded)
+        } catch let error as AppError {
+            return .failure(error)
+        } catch {
+            return .failure(
+                AppError(
+                    code: .unavailable,
+                    message: error.localizedDescription,
+                    retryable: true
+                )
+            )
+        }
+    }
+}

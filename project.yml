@@ -1,0 +1,74 @@
+name: Rhyvia
+options:
+  bundleIdPrefix: app.rhyvia
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.4"
+  generateEmptyDirectories: true
+
+configs:
+  Debug: debug
+  Staging: release
+  Release: release
+
+packages:
+  RhyviaKit:
+    path: Packages/RhyviaKit
+  Supabase:
+    url: https://github.com/supabase/supabase-swift.git
+    exactVersion: 2.55.8
+  MapLibre:
+    url: https://github.com/maplibre/maplibre-gl-native-distribution.git
+    exactVersion: 7.0.0
+
+targets:
+  Rhyvia:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Rhyvia
+    configFiles:
+      Debug: Config/Dev.xcconfig
+      Staging: Config/Staging.xcconfig
+      Release: Config/Prod.xcconfig
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_ENTITLEMENTS: Rhyvia/Rhyvia.entitlements
+        INFOPLIST_FILE: Rhyvia/Info.plist
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+    dependencies:
+      - package: RhyviaKit
+        product: RhyviaAppShell
+      - package: RhyviaKit
+        product: RhyviaCore
+      - package: RhyviaKit
+        product: RhyviaDesignSystem
+      - package: RhyviaKit
+        product: RhyviaNetworking
+      - package: RhyviaKit
+        product: RhyviaAuth
+      - package: RhyviaKit
+        product: RhyviaPersistence
+      - package: Supabase
+        product: Supabase
+      - package: MapLibre
+        product: MapLibre
+
+schemes:
+  Rhyvia:
+    build:
+      targets:
+        Rhyvia: all
+    test:
+      config: Debug
+      targets:
+        - name: RhyviaKit/RhyviaCoreTests
+        - name: RhyviaKit/RhyviaNetworkingTests
+        - name: RhyviaKit/RhyviaAuthTests
+        - name: RhyviaKit/RhyviaAppShellTests
