@@ -207,74 +207,79 @@ struct SongFiltersSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Game") {
-                    Picker("Game", selection: $selectedGameSlug) {
-                        Text("All Games").tag(Optional<String>.none)
-                        ForEach(store.allGames) { game in
-                            Text(game.name).tag(Optional(game.slug))
-                        }
+            filterForm
+                .navigationTitle("Filter Songs")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Clear", action: clearFilters)
                     }
                 }
-
-                Section("Difficulty") {
-                    let preset = CanonicalGamesCatalog.preset(for: selectedGameSlug)
-                    Picker("Difficulty", selection: $selectedDifficulty) {
-                        Text("Any").tag(Optional<String>.none)
-                        ForEach(preset.difficulties, id: \.self) { diff in
-                            Text(diff).tag(Optional(diff))
-                        }
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Apply", action: applyFilters)
                     }
                 }
+                .onAppear(perform: loadInitialValues)
+        }
+    }
 
-                if !store.facets.genres.isEmpty {
-                    Section("Genre") {
-                        Picker("Genre", selection: $selectedGenre) {
-                            Text("Any").tag(Optional<String>.none)
-                            ForEach(store.facets.genres, id: \.self) { genre in
-                                Text(genre).tag(Optional(genre))
-                            }
-                        }
+    private var filterForm: some View {
+        Form {
+            Section("Game") {
+                Picker("Game", selection: $selectedGameSlug) {
+                    Text("All Games").tag(nil as String?)
+                    ForEach(store.allGames) { game in
+                        Text(game.name).tag(Optional(game.slug))
                     }
-                }
-
-                if !store.facets.versions.isEmpty {
-                    Section("Version") {
-                        Picker("Version", selection: $selectedVersion) {
-                            Text("Any").tag(Optional<String>.none)
-                            ForEach(store.facets.versions, id: \.self) { version in
-                                Text(version).tag(Optional(version))
-                            }
-                        }
-                    }
-                }
-
-                Section("Level Range (0–50)") {
-                    TextField("Min Level", text: $minLevelText)
-                    TextField("Max Level", text: $maxLevelText)
                 }
             }
-            .navigationTitle("Filter Songs")
-            .toolbar { filterToolbar }
-            .onAppear {
-                selectedGameSlug = store.songQuery.gameSlug
-                selectedGenre = store.songQuery.genre
-                selectedDifficulty = store.songQuery.difficulty
-                selectedVersion = store.songQuery.version
-                minLevelText = store.songQuery.minLevel.map(String.init) ?? ""
-                maxLevelText = store.songQuery.maxLevel.map(String.init) ?? ""
+
+            Section("Difficulty") {
+                let preset = CanonicalGamesCatalog.preset(for: selectedGameSlug)
+                Picker("Difficulty", selection: $selectedDifficulty) {
+                    Text("Any").tag(nil as String?)
+                    ForEach(preset.difficulties, id: \.self) { diff in
+                        Text(diff).tag(Optional(diff))
+                    }
+                }
+            }
+
+            if !store.facets.genres.isEmpty {
+                Section("Genre") {
+                    Picker("Genre", selection: $selectedGenre) {
+                        Text("Any").tag(nil as String?)
+                        ForEach(store.facets.genres, id: \.self) { genre in
+                            Text(genre).tag(Optional(genre))
+                        }
+                    }
+                }
+            }
+
+            if !store.facets.versions.isEmpty {
+                Section("Version") {
+                    Picker("Version", selection: $selectedVersion) {
+                        Text("Any").tag(nil as String?)
+                        ForEach(store.facets.versions, id: \.self) { version in
+                            Text(version).tag(Optional(version))
+                        }
+                    }
+                }
+            }
+
+            Section("Level Range (0–50)") {
+                TextField("Min Level", text: $minLevelText)
+                TextField("Max Level", text: $maxLevelText)
             }
         }
     }
 
-    @ToolbarContentBuilder
-    private var filterToolbar: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) {
-            Button("Clear", action: clearFilters)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-            Button("Apply", action: applyFilters)
-        }
+    private func loadInitialValues() {
+        selectedGameSlug = store.songQuery.gameSlug
+        selectedGenre = store.songQuery.genre
+        selectedDifficulty = store.songQuery.difficulty
+        selectedVersion = store.songQuery.version
+        minLevelText = store.songQuery.minLevel.map { String($0) } ?? ""
+        maxLevelText = store.songQuery.maxLevel.map { String($0) } ?? ""
     }
 
     private func clearFilters() {
