@@ -8,6 +8,7 @@ public enum ProfileHubSection: String, CaseIterable, Identifiable, Sendable {
     case account = "Profile"
     case preferences = "Preferences"
     case contributions = "Contributions"
+    case moderation = "Moderation"
 
     public var id: String { rawValue }
 }
@@ -18,6 +19,7 @@ public struct ProfileHubView: View {
     private let notificationsStore: NotificationsStore
     private let contributionsStore: VenueContributionsStore
     private let profileStore: ProfileAndAccountStore?
+    private let moderationStore: ModerationStore?
     private let pushActor: PushTokenLifecycleActor?
     private let currentSession: () -> StoredAuthSession?
     private let onOpenDeepLink: (RhyviaDeepLink) -> Void
@@ -26,6 +28,7 @@ public struct ProfileHubView: View {
         notificationsStore: NotificationsStore,
         contributionsStore: VenueContributionsStore,
         profileStore: ProfileAndAccountStore? = nil,
+        moderationStore: ModerationStore? = nil,
         pushActor: PushTokenLifecycleActor? = nil,
         currentSession: @escaping () -> StoredAuthSession? = { nil },
         onOpenDeepLink: @escaping (RhyviaDeepLink) -> Void = { _ in }
@@ -33,6 +36,7 @@ public struct ProfileHubView: View {
         self.notificationsStore = notificationsStore
         self.contributionsStore = contributionsStore
         self.profileStore = profileStore
+        self.moderationStore = moderationStore
         self.pushActor = pushActor
         self.currentSession = currentSession
         self.onOpenDeepLink = onOpenDeepLink
@@ -40,8 +44,11 @@ public struct ProfileHubView: View {
 
     public var body: some View {
         VStack(spacing: 12) {
+            if let banner = moderationStore?.accountSafety.restrictionBanner {
+                StatusPill(label: banner, tone: .critical).padding(.horizontal, 16)
+            }
             Picker("Section", selection: $selectedSection) {
-                ForEach(ProfileHubSection.allCases) { section in
+                ForEach(visibleSections) { section in
                     let label = section == .inbox && notificationsStore.unreadCount > 0
                         ? "\(section.rawValue) (\(notificationsStore.unreadCount))"
                         : section.rawValue
@@ -65,6 +72,12 @@ public struct ProfileHubView: View {
                     preferencesView
                 case .contributions:
                     contributionsView
+                case .moderation:
+                    if let moderationStore {
+                        ModerationConsoleView(store: moderationStore, currentSession: currentSession)
+                    } else {
+                        Text("Moderation unavailable.").foregroundStyle(.secondary)
+                    }
                 }
             }
         }
@@ -76,8 +89,14 @@ public struct ProfileHubView: View {
             if let session = currentSession() {
                 await notificationsStore.loadInitial(session: session)
                 await notificationsStore.loadPreferences(session: session)
+                _ = await moderationStore?.refreshAuthority(session: session)
             }
         }
+    }
+
+    private var visibleSections: [ProfileHubSection] {
+        let canModerate = moderationStore?.accountSafety.canAccessModeration == true
+        return ProfileHubSection.allCases.filter { $0 != .moderation || canModerate }
     }
 
     private var inboxView: some View {

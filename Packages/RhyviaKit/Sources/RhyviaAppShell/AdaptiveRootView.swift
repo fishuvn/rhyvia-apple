@@ -56,6 +56,7 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
     @State private var contributionsStore: VenueContributionsStore
     @State private var forumStore: ForumStore
     @State private var profileStore: ProfileAndAccountStore
+    @State private var moderationStore: ModerationStore
     private let environment: RhyviaEnvironment
     private let pushActor: PushTokenLifecycleActor?
     private let currentSession: () -> StoredAuthSession?
@@ -72,6 +73,7 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
         forumRemote: (any ForumRemoteDataSource)? = nil,
         profileRemote: (any ProfileRemoteDataSource)? = nil,
         accountRemote: (any AccountLifecycleRemoteDataSource)? = nil,
+        moderationRemote: (any ModerationRemoteDataSource)? = nil,
         pushActor: PushTokenLifecycleActor? = nil,
         incomingDeepLink: Binding<RhyviaDeepLink?> = .constant(nil),
         currentSession: @escaping () -> StoredAuthSession? = { nil },
@@ -84,7 +86,7 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
         self.mapCanvas = mapCanvas
 
         let sharedStore = Self.makeSharedCacheStore()
-        let appVersion = "0.5.0"
+        let appVersion = "0.6.0"
         let resolvedCatalogRepo: any CatalogRepositoryProtocol = catalogRepository ?? DefaultCatalogRepository(
             remote: CatalogAPIClient(environment: environment, appVersion: appVersion),
             cache: sharedStore ?? EphemeralCatalogCache(),
@@ -95,6 +97,7 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
             cache: sharedStore ?? EphemeralVenueCache()
         )
         let defaultProfileClient = ProfileAndAccountAPIClient(environment: environment, appVersion: appVersion)
+        let resolvedProfileRemote = profileRemote ?? defaultProfileClient
         _catalogStore = State(initialValue: CatalogFeatureStore(repository: resolvedCatalogRepo))
         _venueStore = State(
             initialValue: VenueDiscoveryStore(
@@ -120,10 +123,19 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
         )
         _profileStore = State(
             initialValue: Self.makeProfileStore(
-                profileRemote: profileRemote ?? defaultProfileClient,
+                profileRemote: resolvedProfileRemote,
                 accountRemote: accountRemote ?? defaultProfileClient,
                 cache: sharedStore,
                 pushActor: pushActor
+            )
+        )
+        _moderationStore = State(
+            initialValue: ModerationStore(
+                moderationRemote: moderationRemote ?? ModerationAPIClient(
+                    environment: environment,
+                    appVersion: appVersion
+                ),
+                profileRemote: resolvedProfileRemote
             )
         )
     }
@@ -220,12 +232,17 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
                 notificationsStore: notificationsStore,
                 contributionsStore: contributionsStore,
                 profileStore: profileStore,
+                moderationStore: moderationStore,
                 pushActor: pushActor,
                 currentSession: currentSession,
                 onOpenDeepLink: handleDeepLink
             )
         case .community:
-            ForumDiscoveryView(store: forumStore, currentSession: currentSession)
+            ForumDiscoveryView(
+                store: forumStore,
+                moderationStore: moderationStore,
+                currentSession: currentSession
+            )
         }
     }
 

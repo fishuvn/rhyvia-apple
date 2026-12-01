@@ -84,10 +84,25 @@ public enum SupabaseErrorMapper {
         if pgCode == "23505" {
             return AppError(code: .conflict, message: "This submission was already received.", retryable: false)
         }
-        if pgCode == "42501" || upperMessage.contains("FORBIDDEN") {
+        if upperMessage.contains("STALE_REVISION") {
+            return AppError(
+                code: .conflict,
+                message: "Venue changed since this request was submitted. Review latest state or Force Apply.",
+                retryable: false
+            )
+        }
+        if upperMessage.contains("ALREADY_REVIEWED") {
+            return AppError(
+                code: .conflict,
+                message: "This item has already been reviewed by another moderator.",
+                retryable: false
+            )
+        }
+        if pgCode == "42501" || upperMessage.contains("FORBIDDEN") || upperMessage.contains("CANNOT_BAN_SELF") {
             return AppError(code: .forbidden, message: "You do not have permission for this action.", retryable: false)
         }
-        let isValidation = upperMessage.contains("CABINET_VENUE_MISMATCH")
+        let isValidation = upperMessage.contains("REVIEW_NOTE_REQUIRED")
+            || upperMessage.contains("CABINET_VENUE_MISMATCH")
             || upperMessage.contains("VALIDATION_ERROR")
             || pgCode == "23514"
             || pgCode == "22P02"

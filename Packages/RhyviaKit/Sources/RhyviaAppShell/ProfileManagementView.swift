@@ -89,6 +89,12 @@ public struct ProfileManagementView: View {
                         set: { store.draft?.homeCountry = String($0.uppercased().prefix(2)) }
                     )
                 )
+                if store.profile?.isBanned == true {
+                    StatusPill(
+                        label: "Account suspended — profile editing is disabled (read-only mode).",
+                        tone: .critical
+                    )
+                }
                 if case .saved = store.saveState {
                     StatusPill(label: "Profile saved", tone: .healthy)
                 } else if case .failed(let err) = store.saveState {
@@ -97,7 +103,7 @@ public struct ProfileManagementView: View {
                 Button(store.saveState == .saving ? "Saving..." : "Save Profile") {
                     Task { _ = await store.saveProfile(session: currentSession()) }
                 }
-                .disabled(store.saveState == .saving)
+                .disabled(store.saveState == .saving || store.profile?.isBanned == true)
             }
         } else {
             Section {
