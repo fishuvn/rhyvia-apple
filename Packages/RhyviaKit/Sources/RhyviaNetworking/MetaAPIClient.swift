@@ -63,6 +63,12 @@ public struct RhyviaEnvironment: Equatable, Sendable {
             string: "\(supabaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/rest/v1/rpc/\(rpcName)"
         )
     }
+
+    public func supabaseFunctionURL(_ functionName: String) -> URL? {
+        guard isSupabaseConfigured else { return nil }
+        let base = supabaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return URL(string: "\(base)/functions/v1/\(functionName)")
+    }
 }
 
 public protocol HTTPDataLoader: Sendable {

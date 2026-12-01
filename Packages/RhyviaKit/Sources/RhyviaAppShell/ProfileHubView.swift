@@ -5,6 +5,7 @@ import RhyviaDesignSystem
 
 public enum ProfileHubSection: String, CaseIterable, Identifiable, Sendable {
     case inbox = "Inbox"
+    case account = "Profile"
     case preferences = "Preferences"
     case contributions = "Contributions"
 
@@ -16,6 +17,7 @@ public struct ProfileHubView: View {
     @State private var pushSnapshot: PushLifecycleSnapshot = PushLifecycleSnapshot()
     private let notificationsStore: NotificationsStore
     private let contributionsStore: VenueContributionsStore
+    private let profileStore: ProfileAndAccountStore?
     private let pushActor: PushTokenLifecycleActor?
     private let currentSession: () -> StoredAuthSession?
     private let onOpenDeepLink: (RhyviaDeepLink) -> Void
@@ -23,12 +25,14 @@ public struct ProfileHubView: View {
     public init(
         notificationsStore: NotificationsStore,
         contributionsStore: VenueContributionsStore,
+        profileStore: ProfileAndAccountStore? = nil,
         pushActor: PushTokenLifecycleActor? = nil,
         currentSession: @escaping () -> StoredAuthSession? = { nil },
         onOpenDeepLink: @escaping (RhyviaDeepLink) -> Void = { _ in }
     ) {
         self.notificationsStore = notificationsStore
         self.contributionsStore = contributionsStore
+        self.profileStore = profileStore
         self.pushActor = pushActor
         self.currentSession = currentSession
         self.onOpenDeepLink = onOpenDeepLink
@@ -51,6 +55,12 @@ public struct ProfileHubView: View {
                 switch selectedSection {
                 case .inbox:
                     inboxView
+                case .account:
+                    if let profileStore {
+                        ProfileManagementView(store: profileStore, currentSession: currentSession)
+                    } else {
+                        Text("Profile unavailable.").foregroundStyle(.secondary)
+                    }
                 case .preferences:
                     preferencesView
                 case .contributions:

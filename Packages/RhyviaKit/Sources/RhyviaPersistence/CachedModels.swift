@@ -184,6 +184,8 @@ public final class CachedAccountProfile {
     @Attribute(.unique) public var userID: String
     public var username: String
     public var displayName: String?
+    public var bio: String?
+    public var homeCountry: String?
     public var role: String
     public var isBanned: Bool
     public var cachedAt: Date
@@ -192,6 +194,8 @@ public final class CachedAccountProfile {
         userID: String,
         username: String,
         displayName: String?,
+        bio: String? = nil,
+        homeCountry: String? = nil,
         role: String,
         isBanned: Bool,
         cachedAt: Date = Date()
@@ -199,6 +203,8 @@ public final class CachedAccountProfile {
         self.userID = userID
         self.username = username
         self.displayName = displayName
+        self.bio = bio
+        self.homeCountry = homeCountry
         self.role = role
         self.isBanned = isBanned
         self.cachedAt = cachedAt
@@ -209,10 +215,12 @@ public enum RhyviaCacheBounds {
     public static let maxCachedSongs = 500
     public static let maxCachedVenues = 50
     public static let maxCachedViewportVenues = 500
+    public static let maxCachedForumThreads = 50
     public static let gamesTTLSeconds: TimeInterval = 24 * 60 * 60
     public static let songsTTLSeconds: TimeInterval = 7 * 24 * 60 * 60
     public static let viewportVenuesTTLSeconds: TimeInterval = 5 * 60
     public static let venueDetailTTLSeconds: TimeInterval = 15 * 60
+    public static let forumTTLSeconds: TimeInterval = 10 * 60
 
     public static func isStale(cachedAt: Date, now: Date, ttlSeconds: TimeInterval) -> Bool {
         now.timeIntervalSince(cachedAt) > ttlSeconds

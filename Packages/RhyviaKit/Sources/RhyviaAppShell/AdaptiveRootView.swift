@@ -54,9 +54,12 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
     @State private var venueStore: VenueDiscoveryStore
     @State private var notificationsStore: NotificationsStore
     @State private var contributionsStore: VenueContributionsStore
+    @State private var forumStore: ForumStore
+    @State private var profileStore: ProfileAndAccountStore
     private let environment: RhyviaEnvironment
     private let pushActor: PushTokenLifecycleActor?
     private let currentSession: () -> StoredAuthSession?
+    private let incomingDeepLink: Binding<RhyviaDeepLink?>
     private let mapCanvas: (VenueMapCanvasProps) -> MapCanvas
 
     public init(
@@ -66,40 +69,63 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
         locationProvider: (any OneShotLocationProviding)? = nil,
         notificationRemote: (any NotificationRemoteDataSource)? = nil,
         contributionRemote: (any ContributionRemoteDataSource)? = nil,
+        forumRemote: (any ForumRemoteDataSource)? = nil,
+        profileRemote: (any ProfileRemoteDataSource)? = nil,
+        accountRemote: (any AccountLifecycleRemoteDataSource)? = nil,
         pushActor: PushTokenLifecycleActor? = nil,
+        incomingDeepLink: Binding<RhyviaDeepLink?> = .constant(nil),
         currentSession: @escaping () -> StoredAuthSession? = { nil },
         @ViewBuilder mapCanvas: @escaping (VenueMapCanvasProps) -> MapCanvas
     ) {
         self.environment = environment
         self.pushActor = pushActor
+        self.incomingDeepLink = incomingDeepLink
         self.currentSession = currentSession
         self.mapCanvas = mapCanvas
 
         let sharedStore = Self.makeSharedCacheStore()
+        let appVersion = "0.5.0"
         let resolvedCatalogRepo: any CatalogRepositoryProtocol = catalogRepository ?? DefaultCatalogRepository(
-            remote: CatalogAPIClient(environment: environment, appVersion: "0.4.0"),
+            remote: CatalogAPIClient(environment: environment, appVersion: appVersion),
             cache: sharedStore ?? EphemeralCatalogCache(),
             environment: environment
         )
         let resolvedVenueRepo: any VenueRepositoryProtocol = venueRepository ?? DefaultVenueRepository(
-            remote: VenueAPIClient(environment: environment, appVersion: "0.4.0"),
+            remote: VenueAPIClient(environment: environment, appVersion: appVersion),
             cache: sharedStore ?? EphemeralVenueCache()
         )
-        let resolvedLocation = locationProvider ?? CoreLocationOneShotProvider()
-        let resolvedNotificationRemote: any NotificationRemoteDataSource = notificationRemote
-            ?? NotificationAPIClient(environment: environment, appVersion: "0.4.0")
-        let resolvedContributionRemote: any ContributionRemoteDataSource = contributionRemote
-            ?? ContributionAPIClient(environment: environment, appVersion: "0.4.0")
-
+        let defaultProfileClient = ProfileAndAccountAPIClient(environment: environment, appVersion: appVersion)
         _catalogStore = State(initialValue: CatalogFeatureStore(repository: resolvedCatalogRepo))
         _venueStore = State(
             initialValue: VenueDiscoveryStore(
                 repository: resolvedVenueRepo,
-                locationProvider: resolvedLocation
+                locationProvider: locationProvider ?? CoreLocationOneShotProvider()
             )
         )
-        _notificationsStore = State(initialValue: NotificationsStore(remote: resolvedNotificationRemote))
-        _contributionsStore = State(initialValue: VenueContributionsStore(remote: resolvedContributionRemote))
+        _notificationsStore = State(
+            initialValue: NotificationsStore(
+                remote: notificationRemote ?? NotificationAPIClient(environment: environment, appVersion: appVersion)
+            )
+        )
+        _contributionsStore = State(
+            initialValue: VenueContributionsStore(
+                remote: contributionRemote ?? ContributionAPIClient(environment: environment, appVersion: appVersion)
+            )
+        )
+        _forumStore = State(
+            initialValue: ForumStore(
+                remote: forumRemote ?? ForumAPIClient(environment: environment, appVersion: appVersion),
+                cache: sharedStore
+            )
+        )
+        _profileStore = State(
+            initialValue: Self.makeProfileStore(
+                profileRemote: profileRemote ?? defaultProfileClient,
+                accountRemote: accountRemote ?? defaultProfileClient,
+                cache: sharedStore,
+                pushActor: pushActor
+            )
+        )
     }
 
     public var body: some View {
@@ -115,7 +141,17 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
             #endif
         }
         .tint(RhyviaColor.terracotta)
+        .onChange(of: incomingDeepLink.wrappedValue) { _, newValue in
+            if let link = newValue {
+                handleDeepLink(link)
+                incomingDeepLink.wrappedValue = nil
+            }
+        }
         .task {
+            if let link = incomingDeepLink.wrappedValue {
+                handleDeepLink(link)
+                incomingDeepLink.wrappedValue = nil
+            }
             if catalogStore.allGames.isEmpty {
                 await catalogStore.loadGames(forceRefresh: false)
             }
@@ -183,12 +219,13 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
             ProfileHubView(
                 notificationsStore: notificationsStore,
                 contributionsStore: contributionsStore,
+                profileStore: profileStore,
                 pushActor: pushActor,
                 currentSession: currentSession,
                 onOpenDeepLink: handleDeepLink
             )
         case .community:
-            DestinationFoundationView(destination: destination, environment: environment)
+            ForumDiscoveryView(store: forumStore, currentSession: currentSession)
         }
     }
 
@@ -201,11 +238,33 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
             venueStore.openVenueDetail(slug: slug, forceRefresh: false)
         case .songs:
             selectedDestination = .songs
-        case .forumThread:
+        case .forumThread(let threadID, let postID):
             selectedDestination = .community
+            Task {
+                await forumStore.openThread(threadID: threadID, targetPostID: postID, session: currentSession())
+            }
         case .profile:
             selectedDestination = .profile
         }
+    }
+
+    private static func makeProfileStore(
+        profileRemote: any ProfileRemoteDataSource,
+        accountRemote: any AccountLifecycleRemoteDataSource,
+        cache: RhyviaCacheStore?,
+        pushActor: PushTokenLifecycleActor?
+    ) -> ProfileAndAccountStore {
+        ProfileAndAccountStore(
+            profileRemote: profileRemote,
+            accountRemote: accountRemote,
+            cache: cache,
+            performLocalSignOut: { session in
+                if let pushActor {
+                    await pushActor.onSignOut(session: session)
+                }
+                await KeychainTokenStore().clearAll()
+            }
+        )
     }
 
     private static func makeSharedCacheStore() -> RhyviaCacheStore? {
@@ -234,30 +293,6 @@ public extension AdaptiveRootView where MapCanvas == VenueMapFallbackCanvas {
         ) { props in
             VenueMapFallbackCanvas(props: props)
         }
-    }
-}
-
-private struct DestinationFoundationView: View {
-    let destination: TopLevelDestination
-    let environment: RhyviaEnvironment
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            StatusPill(
-                label: "M1 Foundation · \(destination.milestoneTarget) Feature Target",
-                tone: .healthy
-            )
-            Text("Environment: \(environment.name) (\(environment.webOrigin))")
-                .font(.footnote.monospaced())
-                .foregroundStyle(.secondary)
-            Text("Full \(destination.title) flows are intentionally scheduled for \(destination.milestoneTarget).")
-                .font(.body)
-                .foregroundStyle(.secondary)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .navigationTitle("RHYVIA · \(destination.title)")
     }
 }
 

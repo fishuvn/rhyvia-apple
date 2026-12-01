@@ -12,6 +12,8 @@ public actor RhyviaCacheStore: CatalogCacheProtocol {
             CachedRecentVenue.self,
             CachedViewportVenue.self,
             CachedAccountProfile.self,
+            CachedForumThread.self,
+            CachedForumPost.self,
         ])
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
         return try ModelContainer(for: schema, configurations: [config])
