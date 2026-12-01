@@ -146,8 +146,8 @@ extension CabinetClusterEngine {
             venue: venue,
             normLat: normLat,
             normLng: normLng,
-            mercX: projected.x,
-            mercY: projected.y,
+            mercX: projected.pixelX,
+            mercY: projected.pixelY,
             effectiveCount: evaluated.effectiveCount,
             workingCount: evaluated.workingCount,
             inventoryStatus: evaluated.inventoryStatus
@@ -285,6 +285,12 @@ extension CabinetClusterEngine {
         }
     }
 
+    struct LongitudeStats {
+        let meanLng: Double
+        let minLng: Double
+        let maxLng: Double
+    }
+
     static func computeClusterCentroidAndBounds(_ members: [ProjectedEntry]) -> CentroidResult {
         var latSum = 0.0
         var minLat = Double.infinity
@@ -303,7 +309,7 @@ extension CabinetClusterEngine {
         let meanLat = latSum / Double(members.count)
         let lngStats = (rawMaxLng - rawMinLng > 180.0)
             ? computeAntimeridianLngStats(members, rawMinLng: rawMinLng, rawMaxLng: rawMaxLng)
-            : (
+            : LongitudeStats(
                 meanLng: members.reduce(0.0) { $0 + $1.normLng } / Double(members.count),
                 minLng: rawMinLng,
                 maxLng: rawMaxLng
@@ -325,7 +331,7 @@ extension CabinetClusterEngine {
         _ members: [ProjectedEntry],
         rawMinLng: Double,
         rawMaxLng: Double
-    ) -> (meanLng: Double, minLng: Double, maxLng: Double) {
+    ) -> LongitudeStats {
         var sinSum = 0.0
         var cosSum = 0.0
         var westMin = Double.infinity
@@ -343,7 +349,7 @@ extension CabinetClusterEngine {
         }
 
         let meanLng = normalizeLongitude((atan2(sinSum, cosSum) * 180.0) / .pi)
-        return (
+        return LongitudeStats(
             meanLng: meanLng,
             minLng: westMin.isFinite ? westMin : rawMinLng,
             maxLng: eastMax.isFinite ? eastMax : rawMaxLng

@@ -221,13 +221,18 @@ final class RhyviaMapLibreCoordinator: NSObject, MLNMapViewDelegate {
         let unknownBg = UIColor(red: 0.98, green: 0.92, blue: 0.80, alpha: 1)
         let amber = UIColor(red: 0.706, green: 0.325, blue: 0.035, alpha: 1)
 
-        let specs: [(id: String, key: String, fill: UIColor, stroke: UIColor)] = [
-            ("rhyvia-circle-venue-unknown", "venue_unknown", unknownBg, amber),
-            ("rhyvia-circle-venue-zero", "venue_zero", zeroBg, ink),
-            ("rhyvia-circle-venue-confirmed", "venue_confirmed", terracotta, .white),
-            ("rhyvia-circle-cluster-default", "cluster_default", ink, .white),
-            ("rhyvia-circle-venue-selected", "venue_selected", cobalt, .white),
-            ("rhyvia-circle-cluster-selected", "cluster_selected", cobalt, .white),
+        let specs: [MapCircleSpec] = [
+            MapCircleSpec(id: "rhyvia-circle-venue-unknown", key: "venue_unknown", fill: unknownBg, stroke: amber),
+            MapCircleSpec(id: "rhyvia-circle-venue-zero", key: "venue_zero", fill: zeroBg, stroke: ink),
+            MapCircleSpec(
+                id: "rhyvia-circle-venue-confirmed",
+                key: "venue_confirmed",
+                fill: terracotta,
+                stroke: .white
+            ),
+            MapCircleSpec(id: "rhyvia-circle-cluster-default", key: "cluster_default", fill: ink, stroke: .white),
+            MapCircleSpec(id: "rhyvia-circle-venue-selected", key: "venue_selected", fill: cobalt, stroke: .white),
+            MapCircleSpec(id: "rhyvia-circle-cluster-selected", key: "cluster_selected", fill: cobalt, stroke: .white),
         ]
 
         for spec in specs {
@@ -260,6 +265,13 @@ final class RhyviaMapLibreCoordinator: NSObject, MLNMapViewDelegate {
         darkLabel.textIgnoresPlacement = NSExpression(forConstantValue: true)
         style.addLayer(darkLabel)
     }
+}
+
+private struct MapCircleSpec {
+    let id: String
+    let key: String
+    let fill: UIColor
+    let stroke: UIColor
 }
 
 private enum RhyviaMapLibreFeatureBuilder {

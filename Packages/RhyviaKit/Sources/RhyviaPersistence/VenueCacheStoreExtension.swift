@@ -2,6 +2,12 @@ import Foundation
 import SwiftData
 import RhyviaCore
 
+private struct NearbyCacheMatch {
+    let venue: VenueSummary
+    let fetchedAt: Date
+    let distKm: Double
+}
+
 extension RhyviaCacheStore: VenueCacheProtocol {
     public func upsertViewportVenues(
         _ venues: [VenueSummary],
@@ -88,7 +94,7 @@ extension RhyviaCacheStore: VenueCacheProtocol {
     ) -> CachedVenueListSnapshot {
         let rows = (try? modelContext.fetch(FetchDescriptor<CachedViewportVenue>())) ?? []
         let decoder = JSONDecoder()
-        let matches = rows.compactMap { row -> (venue: VenueSummary, fetchedAt: Date, distKm: Double)? in
+        let matches = rows.compactMap { row -> NearbyCacheMatch? in
             let distKm = VenueDiscoveryGeometry.haversineDistanceKm(
                 lat1: lat,
                 lng1: lng,
@@ -100,7 +106,7 @@ extension RhyviaCacheStore: VenueCacheProtocol {
                   let venue = try? decoder.decode(VenueSummary.self, from: data) else {
                 return nil
             }
-            return (venue.withDistanceKm(distKm), row.fetchedAt, distKm)
+            return NearbyCacheMatch(venue: venue.withDistanceKm(distKm), fetchedAt: row.fetchedAt, distKm: distKm)
         }
         .sorted { lhs, rhs in
             if lhs.distKm != rhs.distKm { return lhs.distKm < rhs.distKm }

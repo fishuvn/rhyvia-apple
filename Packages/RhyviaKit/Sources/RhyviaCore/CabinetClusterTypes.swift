@@ -249,13 +249,13 @@ public struct EffectiveCabinetResult: Equatable, Sendable {
 }
 
 public struct MercatorPoint: Equatable, Sendable {
-    public let x: Double
-    public let y: Double
+    public let pixelX: Double
+    public let pixelY: Double
     public let worldSize: Double
 
-    public init(x: Double, y: Double, worldSize: Double) {
-        self.x = x
-        self.y = y
+    public init(pixelX: Double, pixelY: Double, worldSize: Double) {
+        self.pixelX = pixelX
+        self.pixelY = pixelY
         self.worldSize = worldSize
     }
 }

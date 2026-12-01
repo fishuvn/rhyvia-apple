@@ -41,7 +41,7 @@ public enum CabinetClusterEngine {
         let mercX = ((normLng + 180.0) / 360.0) * worldSize
         let sinLat = sin((clampedLat * .pi) / 180.0)
         let mercY = (0.5 - log((1.0 + sinLat) / (1.0 - sinLat)) / (4.0 * .pi)) * worldSize
-        return MercatorPoint(x: mercX, y: mercY, worldSize: worldSize)
+        return MercatorPoint(pixelX: mercX, pixelY: mercY, worldSize: worldSize)
     }
 
     public static func haversineDistanceMeters(
