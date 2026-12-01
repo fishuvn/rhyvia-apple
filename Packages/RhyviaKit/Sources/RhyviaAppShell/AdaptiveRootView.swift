@@ -1,4 +1,5 @@
 import SwiftUI
+import RhyviaAuth
 import RhyviaCore
 import RhyviaDesignSystem
 import RhyviaNetworking
@@ -51,7 +52,11 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
     @State private var selectedDestination: TopLevelDestination = .map
     @State private var catalogStore: CatalogFeatureStore
     @State private var venueStore: VenueDiscoveryStore
+    @State private var notificationsStore: NotificationsStore
+    @State private var contributionsStore: VenueContributionsStore
     private let environment: RhyviaEnvironment
+    private let pushActor: PushTokenLifecycleActor?
+    private let currentSession: () -> StoredAuthSession?
     private let mapCanvas: (VenueMapCanvasProps) -> MapCanvas
 
     public init(
@@ -59,22 +64,32 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
         catalogRepository: (any CatalogRepositoryProtocol)? = nil,
         venueRepository: (any VenueRepositoryProtocol)? = nil,
         locationProvider: (any OneShotLocationProviding)? = nil,
+        notificationRemote: (any NotificationRemoteDataSource)? = nil,
+        contributionRemote: (any ContributionRemoteDataSource)? = nil,
+        pushActor: PushTokenLifecycleActor? = nil,
+        currentSession: @escaping () -> StoredAuthSession? = { nil },
         @ViewBuilder mapCanvas: @escaping (VenueMapCanvasProps) -> MapCanvas
     ) {
         self.environment = environment
+        self.pushActor = pushActor
+        self.currentSession = currentSession
         self.mapCanvas = mapCanvas
 
         let sharedStore = Self.makeSharedCacheStore()
         let resolvedCatalogRepo: any CatalogRepositoryProtocol = catalogRepository ?? DefaultCatalogRepository(
-            remote: CatalogAPIClient(environment: environment, appVersion: "0.3.0"),
+            remote: CatalogAPIClient(environment: environment, appVersion: "0.4.0"),
             cache: sharedStore ?? EphemeralCatalogCache(),
             environment: environment
         )
         let resolvedVenueRepo: any VenueRepositoryProtocol = venueRepository ?? DefaultVenueRepository(
-            remote: VenueAPIClient(environment: environment, appVersion: "0.3.0"),
+            remote: VenueAPIClient(environment: environment, appVersion: "0.4.0"),
             cache: sharedStore ?? EphemeralVenueCache()
         )
         let resolvedLocation = locationProvider ?? CoreLocationOneShotProvider()
+        let resolvedNotificationRemote: any NotificationRemoteDataSource = notificationRemote
+            ?? NotificationAPIClient(environment: environment, appVersion: "0.4.0")
+        let resolvedContributionRemote: any ContributionRemoteDataSource = contributionRemote
+            ?? ContributionAPIClient(environment: environment, appVersion: "0.4.0")
 
         _catalogStore = State(initialValue: CatalogFeatureStore(repository: resolvedCatalogRepo))
         _venueStore = State(
@@ -83,6 +98,8 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
                 locationProvider: resolvedLocation
             )
         )
+        _notificationsStore = State(initialValue: NotificationsStore(remote: resolvedNotificationRemote))
+        _contributionsStore = State(initialValue: VenueContributionsStore(remote: resolvedContributionRemote))
     }
 
     public var body: some View {
@@ -162,8 +179,32 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
             }
         case .songs:
             SongsBrowserView(store: catalogStore)
-        case .community, .profile:
+        case .profile:
+            ProfileHubView(
+                notificationsStore: notificationsStore,
+                contributionsStore: contributionsStore,
+                pushActor: pushActor,
+                currentSession: currentSession,
+                onOpenDeepLink: handleDeepLink
+            )
+        case .community:
             DestinationFoundationView(destination: destination, environment: environment)
+        }
+    }
+
+    private func handleDeepLink(_ deepLink: RhyviaDeepLink) {
+        switch deepLink {
+        case .map:
+            selectedDestination = .map
+        case .venueDetail(let slug):
+            selectedDestination = .map
+            venueStore.openVenueDetail(slug: slug, forceRefresh: false)
+        case .songs:
+            selectedDestination = .songs
+        case .forumThread:
+            selectedDestination = .community
+        case .profile:
+            selectedDestination = .profile
         }
     }
 

@@ -1,15 +1,27 @@
 import SwiftUI
+import RhyviaAuth
 import RhyviaCore
 import RhyviaDesignSystem
 
 public struct VenueDetailSheetView: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var showReportSheet = false
+    @State private var showEditSheet = false
     private let presentation: VenueDetailPresentation
     private let store: VenueDiscoveryStore
+    private let contributionsStore: VenueContributionsStore?
+    private let session: StoredAuthSession?
 
-    public init(presentation: VenueDetailPresentation, store: VenueDiscoveryStore) {
+    public init(
+        presentation: VenueDetailPresentation,
+        store: VenueDiscoveryStore,
+        contributionsStore: VenueContributionsStore? = nil,
+        session: StoredAuthSession? = nil
+    ) {
         self.presentation = presentation
         self.store = store
+        self.contributionsStore = contributionsStore
+        self.session = session
     }
 
     public var body: some View {
@@ -82,10 +94,38 @@ public struct VenueDetailSheetView: View {
                     verifiedAt: venue.verifiedAt,
                     inventoryConfirmedAt: venue.lastInventoryConfirmedAt
                 )
+                if let contributionsStore {
+                    HStack(spacing: 8) {
+                        Button("Report issue") {
+                            contributionsStore.startProblemReportDraft(venueID: venue.id, cabinetID: nil)
+                            showReportSheet = true
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        Button("Suggest edit") {
+                            contributionsStore.startVenueChangeDraft(
+                                VenueChangeRequestDraft(requestType: .updateVenue, venueID: venue.id)
+                            )
+                            showEditSheet = true
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }
                 metadataSection(venue: venue)
                 cabinetsSection(cabinets: detail.cabinets)
             }
             .padding(16)
+        }
+        .sheet(isPresented: $showReportSheet) {
+            if let contributionsStore {
+                ProblemReportSheetView(store: contributionsStore, session: session)
+            }
+        }
+        .sheet(isPresented: $showEditSheet) {
+            if let contributionsStore {
+                VenueChangeRequestSheetView(store: contributionsStore, session: session)
+            }
         }
     }
 
@@ -182,8 +222,45 @@ public struct VenueDetailSheetView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if let contributionsStore {
+                let confirmState = contributionsStore.cabinetConfirmStates[cabinet.id] ?? .idle
+                cabinetConfirmView(cabinetID: cabinet.id, state: confirmState, store: contributionsStore)
+            }
         }
         .padding(12)
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder
+    private func cabinetConfirmView(
+        cabinetID: String,
+        state: CabinetConfirmState,
+        store: VenueContributionsStore
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            let isSubmitting: Bool = {
+                if case .submitting = state { return true }
+                return false
+            }()
+            let buttonLabel: String = {
+                switch state {
+                case .idle: "Confirm working"
+                case .submitting: "Confirming..."
+                case .confirmed: "Confirmed working"
+                case .failed(let err): err.retryable ? "Retry confirmation" : "Confirm working"
+                }
+            }()
+            Button(buttonLabel) {
+                Task { _ = await store.confirmCabinetWorking(session: session, cabinetID: cabinetID) }
+            }
+            .buttonStyle(.bordered)
+            .disabled(isSubmitting)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            if case .confirmed(let confirmedAt) = state {
+                StatusPill(label: "Confirmed at \(confirmedAt)", tone: .healthy)
+            } else if case .failed(let error) = state {
+                StatusPill(label: error.message, tone: .warning)
+            }
+        }
     }
 }
