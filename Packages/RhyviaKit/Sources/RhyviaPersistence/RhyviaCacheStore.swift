@@ -178,7 +178,12 @@ public actor RhyviaCacheStore: CatalogCacheProtocol {
             lastAccessedAt: accessedAt,
             fetchedAt: fetchedAt
         )
-        entity.charts = song.charts.map { makeChartEntity($0, parent: entity) }
+        var chartEntities: [CachedSongChart] = []
+        chartEntities.reserveCapacity(song.charts.count)
+        for chart in song.charts {
+            chartEntities.append(Self.makeChartEntity(chart, parent: entity))
+        }
+        entity.charts = chartEntities
         return entity
     }
 
@@ -209,10 +214,15 @@ public actor RhyviaCacheStore: CatalogCacheProtocol {
         for oldChart in target.charts {
             modelContext.delete(oldChart)
         }
-        target.charts = song.charts.map { makeChartEntity($0, parent: target) }
+        var updatedCharts: [CachedSongChart] = []
+        updatedCharts.reserveCapacity(song.charts.count)
+        for chart in song.charts {
+            updatedCharts.append(Self.makeChartEntity(chart, parent: target))
+        }
+        target.charts = updatedCharts
     }
 
-    private func makeChartEntity(_ chart: SongChart, parent: CachedSong) -> CachedSongChart {
+    private static func makeChartEntity(_ chart: SongChart, parent: CachedSong) -> CachedSongChart {
         CachedSongChart(
             id: chart.id,
             chartType: chart.chartType,
