@@ -102,9 +102,8 @@ struct M6ModerationAPIClientTests {
         }
     }
 
-    @Test("Moderation RPCs, forum patches, and audit history match backend contracts")
-    func moderationRPCsAndAudit() async {
-        let loader = M6ScriptedHTTPLoader { req, idx in
+    private func makeModerationLoader() -> M6ScriptedHTTPLoader {
+        M6ScriptedHTTPLoader { req, idx in
             let path = req.url?.path ?? ""
             if path.hasSuffix("/rpc/approve_venue_change_request") && idx == 1 {
                 return (400, Data(#"{"code":"P0001","message":"STALE_REVISION"}"#.utf8))
@@ -133,7 +132,11 @@ struct M6ModerationAPIClientTests {
             }
             return (200, Data("[]".utf8))
         }
-        let client = ModerationAPIClient(loader: loader, environment: env, appVersion: "0.6.0")
+    }
+
+    @Test("Moderation RPCs, forum patches, and audit history match backend contracts")
+    func moderationRPCsAndAudit() async {
+        let client = ModerationAPIClient(loader: makeModerationLoader(), environment: env, appVersion: "0.6.0")
         let reqID = "11111111-1111-4111-8111-111111111111"
 
         let stale = await client.approveVenueRequest(accessToken: "jwt", requestID: reqID)

@@ -55,6 +55,14 @@ public enum SupabaseErrorMapper {
         upperMessage: String,
         retryAfterSeconds: Int?
     ) -> AppError? {
+        mapAuthAndRateSignal(upperMessage: upperMessage, retryAfterSeconds: retryAfterSeconds)
+            ?? mapConstraintAndAccessSignal(pgCode: pgCode, upperMessage: upperMessage)
+    }
+
+    private static func mapAuthAndRateSignal(
+        upperMessage: String,
+        retryAfterSeconds: Int?
+    ) -> AppError? {
         if upperMessage.contains("UNAUTHENTICATED") {
             return AppError(code: .unauthenticated, message: "Sign in to continue.", retryable: false)
         }
@@ -81,6 +89,13 @@ public enum SupabaseErrorMapper {
                 retryAfterSeconds: retryAfterSeconds ?? 60
             )
         }
+        return nil
+    }
+
+    private static func mapConstraintAndAccessSignal(
+        pgCode: String?,
+        upperMessage: String
+    ) -> AppError? {
         if pgCode == "23505" {
             return AppError(code: .conflict, message: "This submission was already received.", retryable: false)
         }
