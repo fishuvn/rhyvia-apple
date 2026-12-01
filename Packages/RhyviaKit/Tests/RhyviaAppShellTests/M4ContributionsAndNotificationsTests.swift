@@ -212,38 +212,44 @@ struct M4ContributionsAndNotificationsTests {
         #expect(store.cabinetConfirmStates.isEmpty)
     }
 
-    @Test("Notifications store handles pagination, mark read, mark all read, stale offline, prefs rollback, and switch")
+    private func makeSampleInboxItems() -> [NotificationItem] {
+        [
+            NotificationItem(
+                id: "n1",
+                recipientID: userA.userId,
+                type: .forumReply,
+                title: "New reply",
+                body: "Someone replied.",
+                deepLinkPath: "/forum/11111111-1111-4111-8111-111111111111",
+                createdAt: "2026-12-01T15:00:00Z"
+            ),
+            NotificationItem(
+                id: "n2",
+                recipientID: userA.userId,
+                type: .venueRequestApproved,
+                title: "Approved",
+                body: "Approved.",
+                deepLinkPath: "/venues/dream-games-long-bi-n",
+                createdAt: "2026-12-01T14:00:00Z"
+            ),
+            NotificationItem(
+                id: "n3",
+                recipientID: userA.userId,
+                type: .accountSecurity,
+                title: "Security",
+                body: "Status changed.",
+                deepLinkPath: "/profile?tab=security",
+                createdAt: "2026-12-01T13:00:00Z"
+            )
+        ]
+    }
+
+    @Test("Notifications store handles pagination, mark read, and mark all read")
     @MainActor
-    func notificationsInboxAndPreferences() async {
+    func notificationsInboxPaginationAndReadState() async {
         let remote = FakeInboxRemote()
-        let item1 = NotificationItem(
-            id: "n1",
-            recipientID: userA.userId,
-            type: .forumReply,
-            title: "New reply",
-            body: "Someone replied.",
-            deepLinkPath: "/forum/11111111-1111-4111-8111-111111111111",
-            createdAt: "2026-12-01T15:00:00Z"
-        )
-        let item2 = NotificationItem(
-            id: "n2",
-            recipientID: userA.userId,
-            type: .venueRequestApproved,
-            title: "Approved",
-            body: "Approved.",
-            deepLinkPath: "/venues/dream-games-long-bi-n",
-            createdAt: "2026-12-01T14:00:00Z"
-        )
-        let item3 = NotificationItem(
-            id: "n3",
-            recipientID: userA.userId,
-            type: .accountSecurity,
-            title: "Security",
-            body: "Status changed.",
-            deepLinkPath: "/profile?tab=security",
-            createdAt: "2026-12-01T13:00:00Z"
-        )
-        await remote.setPages([0: [item1, item2], 2: [item3]])
+        let sample = makeSampleInboxItems()
+        await remote.setPages([0: Array(sample.prefix(2)), 2: [sample[2]]])
 
         let store = NotificationsStore(
             remote: remote,
@@ -266,14 +272,28 @@ struct M4ContributionsAndNotificationsTests {
 
         _ = await store.markAllRead(session: userA)
         #expect(store.unreadCount == 0)
+    }
 
-        // Offline refresh preserves cached list with stale banner
+    @Test("Notifications store handles stale offline cache, prefs rollback, and user switch")
+    @MainActor
+    func notificationsOfflineAndPreferencesRollback() async {
+        let remote = FakeInboxRemote()
+        let sample = makeSampleInboxItems()
+        await remote.setPages([0: sample])
+
+        let store = NotificationsStore(
+            remote: remote,
+            pageSize: 10,
+            nowISO: { "2026-12-01T16:00:00Z" },
+            clock: { 1_000_000 }
+        )
+
+        await store.loadInitial(session: userA)
         await remote.setFetchShouldFail(true)
         await store.loadInitial(session: userA)
         #expect(store.items.count == 3)
         #expect(store.staleBanner != nil)
 
-        // Preferences optimistic rollback on failure
         await store.loadPreferences(session: userA)
         #expect(store.preferences?.forumReplies == true)
         await remote.setPrefsShouldFail(true)
@@ -281,7 +301,6 @@ struct M4ContributionsAndNotificationsTests {
         #expect(store.preferences?.forumReplies == true)
         #expect(store.preferencesError != nil)
 
-        // User switch wipes inbox and preferences
         store.syncSession(userB)
         #expect(store.items.isEmpty)
         #expect(store.preferences == nil)

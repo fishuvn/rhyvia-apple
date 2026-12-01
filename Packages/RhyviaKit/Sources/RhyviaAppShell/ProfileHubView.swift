@@ -168,8 +168,10 @@ public struct ProfileHubView: View {
         }
         .padding(.vertical, 4)
     }
+}
 
-    private var preferencesView: some View {
+private extension ProfileHubView {
+    var preferencesView: some View {
         Form {
             Section("Device Push Status") {
                 Text(pushStatusLabel)
@@ -193,21 +195,33 @@ public struct ProfileHubView: View {
                     preferenceToggle("Push Notifications", isOn: prefs.pushEnabled) { enabled in
                         updatePrefs { $0.pushEnabled = enabled }
                     }
-                    preferenceToggle("Forum Replies", isOn: prefs.forumReplies, disabled: !prefs.pushEnabled) { on in
-                        updatePrefs { $0.forumReplies = on }
+                    preferenceToggle(
+                        "Forum Replies",
+                        isOn: prefs.forumReplies,
+                        disabled: !prefs.pushEnabled
+                    ) { isEnabled in
+                        updatePrefs { $0.forumReplies = isEnabled }
                     }
-                    preferenceToggle("Forum Mentions", isOn: prefs.forumMentions, disabled: !prefs.pushEnabled) { on in
-                        updatePrefs { $0.forumMentions = on }
+                    preferenceToggle(
+                        "Forum Mentions",
+                        isOn: prefs.forumMentions,
+                        disabled: !prefs.pushEnabled
+                    ) { isEnabled in
+                        updatePrefs { $0.forumMentions = isEnabled }
                     }
-                    preferenceToggle("Venue Updates", isOn: prefs.venueUpdates, disabled: !prefs.pushEnabled) { on in
-                        updatePrefs { $0.venueUpdates = on }
+                    preferenceToggle(
+                        "Venue Updates",
+                        isOn: prefs.venueUpdates,
+                        disabled: !prefs.pushEnabled
+                    ) { isEnabled in
+                        updatePrefs { $0.venueUpdates = isEnabled }
                     }
                     preferenceToggle(
                         "Problem Report Updates",
                         isOn: prefs.reportUpdates,
                         disabled: !prefs.pushEnabled
-                    ) { enabled in
-                        updatePrefs { $0.reportUpdates = enabled }
+                    ) { isEnabled in
+                        updatePrefs { $0.reportUpdates = isEnabled }
                     }
                 }
                 Section("Account Security") {
@@ -225,7 +239,7 @@ public struct ProfileHubView: View {
         }
     }
 
-    private var contributionsView: some View {
+    var contributionsView: some View {
         List {
             if let err = contributionsStore.historyError {
                 Section { StatusPill(label: err.message, tone: .warning) }
@@ -280,7 +294,7 @@ public struct ProfileHubView: View {
         }
     }
 
-    private var pushStatusLabel: String {
+    var pushStatusLabel: String {
         switch pushSnapshot.permissionStatus {
         case .granted:
             return pushSnapshot.isRegisteredForActiveSession ? "Device push active" : "Permission granted"
@@ -293,7 +307,7 @@ public struct ProfileHubView: View {
         }
     }
 
-    private func preferenceToggle(
+    func preferenceToggle(
         _ title: String,
         isOn: Bool,
         disabled: Bool = false,
@@ -303,7 +317,7 @@ public struct ProfileHubView: View {
             .disabled(disabled || notificationsStore.isSavingPreferences)
     }
 
-    private func updatePrefs(_ mutate: @escaping (inout NotificationPreferences) -> Void) {
+    func updatePrefs(_ mutate: @escaping (inout NotificationPreferences) -> Void) {
         Task {
             _ = await notificationsStore.updatePreferences(session: currentSession(), mutate: mutate)
         }

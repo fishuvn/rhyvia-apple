@@ -71,9 +71,8 @@ struct M4APIClientsTests {
         }
     }
 
-    @Test("ContributionAPIClient sends authenticated RPC and REST payloads")
-    func contributionClientPayloads() async {
-        let loader = ScriptedHTTPLoader { req in
+    private func makeContributionLoader() -> ScriptedHTTPLoader {
+        ScriptedHTTPLoader { req in
             let path = req.url?.path ?? ""
             if path.hasSuffix("/rpc/confirm_cabinet_working") {
                 return (200, Data("\"2026-12-01T15:00:00Z\"".utf8))
@@ -96,7 +95,11 @@ struct M4APIClientsTests {
             }
             return (404, Data("{}".utf8))
         }
+    }
 
+    @Test("ContributionAPIClient sends authenticated RPC and REST payloads")
+    func contributionClientPayloads() async {
+        let loader = makeContributionLoader()
         let client = ContributionAPIClient(loader: loader, environment: env, appVersion: "0.4.0")
         let cab = await client.confirmCabinetWorking(
             accessToken: "jwt-token",
