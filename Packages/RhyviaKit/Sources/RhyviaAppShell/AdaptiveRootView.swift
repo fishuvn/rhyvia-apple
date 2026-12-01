@@ -260,7 +260,7 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
             cache: cache,
             performLocalSignOut: { session in
                 if let pushActor {
-                    await pushActor.onSignOut(session: session)
+                    _ = await pushActor.cleanupBeforeSignOut(session: session)
                 }
                 await KeychainTokenStore().clearAll()
             }
