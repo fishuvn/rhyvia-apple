@@ -152,7 +152,7 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
         case .map:
             VenueDiscoveryView(
                 store: venueStore,
-                games: catalogStore.allGames.isEmpty ? CanonicalGamesCatalog.games : catalogStore.allGames,
+                games: catalogStore.allGames.isEmpty ? CanonicalGamesCatalog.defaultGames : catalogStore.allGames,
                 mapCanvas: mapCanvas
             )
         case .games:
