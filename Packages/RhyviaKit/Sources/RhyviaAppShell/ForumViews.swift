@@ -5,21 +5,29 @@ import RhyviaDesignSystem
 
 public struct ForumDiscoveryView: View {
     @Bindable private var store: ForumStore
+    private let moderationStore: ModerationStore?
     @State private var showNewThreadSheet = false
     private let currentSession: () -> StoredAuthSession?
 
     public init(
         store: ForumStore,
+        moderationStore: ModerationStore? = nil,
         currentSession: @escaping () -> StoredAuthSession? = { nil }
     ) {
         self.store = store
+        self.moderationStore = moderationStore
         self.currentSession = currentSession
     }
 
     public var body: some View {
         Group {
             if let detail = store.activeDetail {
-                ForumThreadDetailView(store: store, detail: detail, currentSession: currentSession)
+                ForumThreadDetailView(
+                    store: store,
+                    moderationStore: moderationStore,
+                    detail: detail,
+                    currentSession: currentSession
+                )
             } else {
                 threadListContent
             }
@@ -29,7 +37,13 @@ public struct ForumDiscoveryView: View {
                 showNewThreadSheet = false
             }
         }
+        .sheet(isPresented: abuseReportBinding) {
+            if let moderationStore {
+                AbuseReportSheetView(store: moderationStore, currentSession: currentSession)
+            }
+        }
         .task {
+            _ = await moderationStore?.refreshAuthority(session: currentSession())
             if store.threads.isEmpty {
                 await store.loadCategories()
                 await store.loadThreads(session: currentSession())
@@ -37,8 +51,18 @@ public struct ForumDiscoveryView: View {
         }
     }
 
+    private var abuseReportBinding: Binding<Bool> {
+        Binding(
+            get: { moderationStore?.abuseReportDraft != nil },
+            set: { if !$0 { moderationStore?.dismissAbuseReport() } }
+        )
+    }
+
     private var threadListContent: some View {
         List {
+            if let restriction = moderationStore?.accountSafety.restrictionBanner {
+                Section { StatusPill(label: restriction, tone: .critical) }
+            }
             Section {
                 categoryFilterBar
                 sortPickerBar
@@ -71,6 +95,7 @@ public struct ForumDiscoveryView: View {
                     store.startThreadDraft(categoryID: defaultCat)
                     showNewThreadSheet = true
                 }
+                .disabled(moderationStore?.accountSafety.isBanned == true)
             }
         }
         .refreshable {
@@ -163,6 +188,7 @@ public struct ForumDiscoveryView: View {
 
 private struct ForumThreadDetailView: View {
     @Bindable var store: ForumStore
+    let moderationStore: ModerationStore?
     let detail: ForumThreadDetailState
     let currentSession: () -> StoredAuthSession?
 
@@ -170,6 +196,9 @@ private struct ForumThreadDetailView: View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 List {
+                    if let restriction = moderationStore?.accountSafety.restrictionBanner {
+                        Section { StatusPill(label: restriction, tone: .critical) }
+                    }
                     if let stale = detail.staleBanner {
                         Section { StatusPill(label: stale, tone: .warning) }
                     }
@@ -187,6 +216,17 @@ private struct ForumThreadDetailView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 SafeMarkdownBodyView(markdown: thread.body)
+                                if let moderationStore {
+                                    ForumThreadActionsBar(
+                                        thread: thread,
+                                        moderationStore: moderationStore,
+                                        currentSession: currentSession
+                                    ) {
+                                        Task {
+                                            await store.openThread(threadID: thread.id, session: currentSession())
+                                        }
+                                    }
+                                }
                             }
                         }
                         Section("Replies (\(detail.posts.count))") {
@@ -200,7 +240,21 @@ private struct ForumThreadDetailView: View {
                                     if detail.highlightedPostID == post.id {
                                         StatusPill(label: "Linked reply", tone: .healthy)
                                     }
+                                    if post.isHidden {
+                                        StatusPill(label: "Hidden by moderator", tone: .critical)
+                                    }
                                     SafeMarkdownBodyView(markdown: post.body)
+                                    if let moderationStore {
+                                        ForumPostActionsBar(
+                                            post: post,
+                                            moderationStore: moderationStore,
+                                            currentSession: currentSession
+                                        ) {
+                                            Task {
+                                                await store.openThread(threadID: thread.id, session: currentSession())
+                                            }
+                                        }
+                                    }
                                 }
                                 .padding(.vertical, 4)
                                 .id(post.id)
@@ -241,8 +295,8 @@ private struct ForumThreadDetailView: View {
                 } else if case .succeeded(_, let dup) = store.replyWriteState {
                     StatusPill(label: dup ? "Reply already received" : "Reply posted", tone: .healthy)
                 }
-                if thread.isLocked || thread.isHidden {
-                    StatusPill(label: "Thread is locked for new replies", tone: .warning)
+                if thread.isLocked || thread.isHidden || moderationStore?.accountSafety.isBanned == true {
+                    StatusPill(label: "Replies are disabled for this thread or account", tone: .warning)
                 } else {
                     HStack(spacing: 8) {
                         TextField(
