@@ -142,7 +142,11 @@ struct M5APIClientsTests {
         #expect((try? deleted.get().deleted) == true)
 
         let url = try #require(
-            Bundle.module.url(forResource: "m5-markdown-and-forum-golden.v1", withExtension: "json")
+            Bundle.module.url(
+                forResource: "m5-markdown-and-forum-golden.v1",
+                withExtension: "json",
+                subdirectory: "Fixtures"
+            )
         )
         let fixture = try JSONDecoder().decode(M5NetworkGoldenFixture.self, from: try Data(contentsOf: url))
         for item in fixture.accountDeleteErrorCases {

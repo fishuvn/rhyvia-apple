@@ -28,7 +28,11 @@ private struct M5ForumDeepLinkCase: Decodable {
 struct M5GoldenAndModelsTests {
     private func loadGoldenFixture() throws -> M5GoldenFixture {
         let url = try #require(
-            Bundle.module.url(forResource: "m5-markdown-and-forum-golden.v1", withExtension: "json")
+            Bundle.module.url(
+                forResource: "m5-markdown-and-forum-golden.v1",
+                withExtension: "json",
+                subdirectory: "Fixtures"
+            )
         )
         return try JSONDecoder().decode(M5GoldenFixture.self, from: try Data(contentsOf: url))
     }
