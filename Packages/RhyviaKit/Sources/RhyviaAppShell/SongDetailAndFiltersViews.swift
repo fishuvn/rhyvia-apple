@@ -255,34 +255,7 @@ struct SongFiltersSheet: View {
                 }
             }
             .navigationTitle("Filter Songs")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Clear") {
-                        Task {
-                            await store.clearSongFilters()
-                            dismiss()
-                        }
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Apply") {
-                        Task {
-                            await store.updateSongFilters(
-                                SongFilterUpdate(
-                                    gameSlug: selectedGameSlug,
-                                    genre: selectedGenre,
-                                    difficulty: selectedDifficulty,
-                                    minLevel: Double(minLevelText.trimmingCharacters(in: .whitespacesAndNewlines)),
-                                    maxLevel: Double(maxLevelText.trimmingCharacters(in: .whitespacesAndNewlines)),
-                                    version: selectedVersion,
-                                    sort: store.songQuery.sort
-                                )
-                            )
-                            dismiss()
-                        }
-                    }
-                }
-            }
+            .toolbar { filterToolbar }
             .onAppear {
                 selectedGameSlug = store.songQuery.gameSlug
                 selectedGenre = store.songQuery.genre
@@ -291,6 +264,41 @@ struct SongFiltersSheet: View {
                 minLevelText = store.songQuery.minLevel.map(String.init) ?? ""
                 maxLevelText = store.songQuery.maxLevel.map(String.init) ?? ""
             }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var filterToolbar: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Clear", action: clearFilters)
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Apply", action: applyFilters)
+        }
+    }
+
+    private func clearFilters() {
+        Task {
+            await store.clearSongFilters()
+            dismiss()
+        }
+    }
+
+    private func applyFilters() {
+        let parsedMin = Double(minLevelText.trimmingCharacters(in: .whitespacesAndNewlines))
+        let parsedMax = Double(maxLevelText.trimmingCharacters(in: .whitespacesAndNewlines))
+        let update = SongFilterUpdate(
+            gameSlug: selectedGameSlug,
+            genre: selectedGenre,
+            difficulty: selectedDifficulty,
+            minLevel: parsedMin,
+            maxLevel: parsedMax,
+            version: selectedVersion,
+            sort: store.songQuery.sort
+        )
+        Task {
+            await store.updateSongFilters(update)
+            dismiss()
         }
     }
 }
