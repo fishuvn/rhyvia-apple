@@ -34,6 +34,19 @@ public struct RhyviaEnvironment: Equatable, Sendable {
         URL(string: "\(webOrigin.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/api/songs")
     }
 
+    public var venuesBoundsEndpointURL: URL? {
+        URL(string: "\(webOrigin.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/api/venues/bounds")
+    }
+
+    public var venuesNearbyEndpointURL: URL? {
+        URL(string: "\(webOrigin.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/api/venues/nearby")
+    }
+
+    public func venueDetailEndpointURL(slug: String) -> URL? {
+        guard VenueSlugValidator.isValid(slug) else { return nil }
+        return URL(string: "\(webOrigin.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/api/venues/\(slug)")
+    }
+
     public var supabaseRestGamesURL: URL? {
         guard isSupabaseConfigured else { return nil }
         return URL(string: "\(supabaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/rest/v1/games")

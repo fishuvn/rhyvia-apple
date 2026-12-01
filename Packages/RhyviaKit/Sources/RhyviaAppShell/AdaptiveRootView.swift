@@ -43,36 +43,46 @@ public enum TopLevelDestination: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// Adaptive iPhone (`TabView`) and iPad (`NavigationSplitView`) root shell.
-/// M2 wires Games Directory and Song & Chart DB; M3–M6 keep clean milestone placeholders.
-public struct AdaptiveRootView: View {
+/// M2 wires Games Directory and Song & Chart DB; M3 wires Cabinet-Aware Venue Discovery; M5–M6 remain placeholders.
+public struct AdaptiveRootView<MapCanvas: View>: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
-    @State private var selectedDestination: TopLevelDestination = .games
+    @State private var selectedDestination: TopLevelDestination = .map
     @State private var catalogStore: CatalogFeatureStore
+    @State private var venueStore: VenueDiscoveryStore
     private let environment: RhyviaEnvironment
+    private let mapCanvas: (VenueMapCanvasProps) -> MapCanvas
 
     public init(
         environment: RhyviaEnvironment,
-        catalogRepository: (any CatalogRepositoryProtocol)? = nil
+        catalogRepository: (any CatalogRepositoryProtocol)? = nil,
+        venueRepository: (any VenueRepositoryProtocol)? = nil,
+        locationProvider: (any OneShotLocationProviding)? = nil,
+        @ViewBuilder mapCanvas: @escaping (VenueMapCanvasProps) -> MapCanvas
     ) {
         self.environment = environment
-        let resolvedRepo: any CatalogRepositoryProtocol
-        if let catalogRepository {
-            resolvedRepo = catalogRepository
-        } else {
-            let apiClient = CatalogAPIClient(environment: environment, appVersion: "0.2.0")
-            let cache: any CatalogCacheProtocol
-            if let container = try? RhyviaCacheStore.makeContainer(inMemory: false) {
-                cache = RhyviaCacheStore(modelContainer: container)
-            } else if let fallback = try? RhyviaCacheStore.makeContainer(inMemory: true) {
-                cache = RhyviaCacheStore(modelContainer: fallback)
-            } else {
-                cache = EphemeralCatalogCache()
-            }
-            resolvedRepo = DefaultCatalogRepository(remote: apiClient, cache: cache, environment: environment)
-        }
-        _catalogStore = State(initialValue: CatalogFeatureStore(repository: resolvedRepo))
+        self.mapCanvas = mapCanvas
+
+        let sharedStore = Self.makeSharedCacheStore()
+        let resolvedCatalogRepo: any CatalogRepositoryProtocol = catalogRepository ?? DefaultCatalogRepository(
+            remote: CatalogAPIClient(environment: environment, appVersion: "0.3.0"),
+            cache: sharedStore ?? EphemeralCatalogCache(),
+            environment: environment
+        )
+        let resolvedVenueRepo: any VenueRepositoryProtocol = venueRepository ?? DefaultVenueRepository(
+            remote: VenueAPIClient(environment: environment, appVersion: "0.3.0"),
+            cache: sharedStore ?? EphemeralVenueCache()
+        )
+        let resolvedLocation = locationProvider ?? CoreLocationOneShotProvider()
+
+        _catalogStore = State(initialValue: CatalogFeatureStore(repository: resolvedCatalogRepo))
+        _venueStore = State(
+            initialValue: VenueDiscoveryStore(
+                repository: resolvedVenueRepo,
+                locationProvider: resolvedLocation
+            )
+        )
     }
 
     public var body: some View {
@@ -88,6 +98,11 @@ public struct AdaptiveRootView: View {
             #endif
         }
         .tint(RhyviaColor.terracotta)
+        .task {
+            if catalogStore.allGames.isEmpty {
+                await catalogStore.loadGames(forceRefresh: false)
+            }
+        }
     }
 
     private var iPhoneTabShell: some View {
@@ -134,6 +149,12 @@ public struct AdaptiveRootView: View {
     @ViewBuilder
     private func destinationContent(for destination: TopLevelDestination) -> some View {
         switch destination {
+        case .map:
+            VenueDiscoveryView(
+                store: venueStore,
+                games: catalogStore.allGames.isEmpty ? CanonicalGamesCatalog.games : catalogStore.allGames,
+                mapCanvas: mapCanvas
+            )
         case .games:
             GamesDirectoryView(store: catalogStore) { game in
                 selectedDestination = .songs
@@ -141,8 +162,36 @@ public struct AdaptiveRootView: View {
             }
         case .songs:
             SongsBrowserView(store: catalogStore)
-        case .map, .community, .profile:
+        case .community, .profile:
             DestinationFoundationView(destination: destination, environment: environment)
+        }
+    }
+
+    private static func makeSharedCacheStore() -> RhyviaCacheStore? {
+        if let container = try? RhyviaCacheStore.makeContainer(inMemory: false) {
+            return RhyviaCacheStore(modelContainer: container)
+        }
+        if let fallback = try? RhyviaCacheStore.makeContainer(inMemory: true) {
+            return RhyviaCacheStore(modelContainer: fallback)
+        }
+        return nil
+    }
+}
+
+public extension AdaptiveRootView where MapCanvas == VenueMapFallbackCanvas {
+    init(
+        environment: RhyviaEnvironment,
+        catalogRepository: (any CatalogRepositoryProtocol)? = nil,
+        venueRepository: (any VenueRepositoryProtocol)? = nil,
+        locationProvider: (any OneShotLocationProviding)? = nil
+    ) {
+        self.init(
+            environment: environment,
+            catalogRepository: catalogRepository,
+            venueRepository: venueRepository,
+            locationProvider: locationProvider
+        ) { props in
+            VenueMapFallbackCanvas(props: props)
         }
     }
 }
@@ -183,4 +232,18 @@ private actor EphemeralCatalogCache: CatalogCacheProtocol {
     func queryCachedSongs(_ query: SongSearchQuery) -> SongSearchResponse { SongSearchResponse() }
     func songCount() -> Int { 0 }
     func chartCount() -> Int { 0 }
+}
+
+private actor EphemeralVenueCache: VenueCacheProtocol {
+    func upsertViewportVenues(_ venues: [VenueSummary], fetchedAt: Date, accessedAt: Date) {}
+    func readViewportVenues(bounds: ViewportBounds, now: Date) -> CachedVenueListSnapshot {
+        CachedVenueListSnapshot(venues: [], fetchedAt: nil, isStale: true)
+    }
+    func readNearbyCachedVenues(lat: Double, lng: Double, radiusKm: Double, now: Date) -> CachedVenueListSnapshot {
+        CachedVenueListSnapshot(venues: [], fetchedAt: nil, isStale: true)
+    }
+    func saveRecentVenueDetail(_ detail: PublicVenueDetailResponse, fetchedAt: Date, viewedAt: Date) {}
+    func readRecentVenueDetail(slug: String, now: Date) -> CachedVenueDetailSnapshot? { nil }
+    func viewportVenueCount() -> Int { 0 }
+    func recentVenueCount() -> Int { 0 }
 }

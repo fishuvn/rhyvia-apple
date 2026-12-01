@@ -156,6 +156,7 @@ public final class CachedRecentVenue {
     public var countryCode: String
     public var payloadJSON: String
     public var lastViewedAt: Date
+    public var fetchedAt: Date = Date()
 
     public init(
         id: String,
@@ -164,7 +165,8 @@ public final class CachedRecentVenue {
         city: String,
         countryCode: String,
         payloadJSON: String,
-        lastViewedAt: Date = Date()
+        lastViewedAt: Date = Date(),
+        fetchedAt: Date = Date()
     ) {
         self.id = id
         self.slug = slug
@@ -173,6 +175,7 @@ public final class CachedRecentVenue {
         self.countryCode = countryCode
         self.payloadJSON = payloadJSON
         self.lastViewedAt = lastViewedAt
+        self.fetchedAt = fetchedAt
     }
 }
 
@@ -205,8 +208,11 @@ public final class CachedAccountProfile {
 public enum RhyviaCacheBounds {
     public static let maxCachedSongs = 500
     public static let maxCachedVenues = 50
+    public static let maxCachedViewportVenues = 500
     public static let gamesTTLSeconds: TimeInterval = 24 * 60 * 60
     public static let songsTTLSeconds: TimeInterval = 7 * 24 * 60 * 60
+    public static let viewportVenuesTTLSeconds: TimeInterval = 5 * 60
+    public static let venueDetailTTLSeconds: TimeInterval = 15 * 60
 
     public static func isStale(cachedAt: Date, now: Date, ttlSeconds: TimeInterval) -> Bool {
         now.timeIntervalSince(cachedAt) > ttlSeconds

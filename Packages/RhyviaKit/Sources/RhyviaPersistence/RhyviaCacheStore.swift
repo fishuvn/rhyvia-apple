@@ -10,6 +10,7 @@ public actor RhyviaCacheStore: CatalogCacheProtocol {
             CachedSong.self,
             CachedSongChart.self,
             CachedRecentVenue.self,
+            CachedViewportVenue.self,
             CachedAccountProfile.self,
         ])
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)

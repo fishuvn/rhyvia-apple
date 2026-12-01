@@ -122,10 +122,17 @@ public struct AppError: Error, Equatable, Sendable {
     public let code: CanonicalErrorCode
     public let message: String
     public let retryable: Bool
+    public let retryAfterSeconds: Int?
 
-    public init(code: CanonicalErrorCode, message: String, retryable: Bool = false) {
+    public init(
+        code: CanonicalErrorCode,
+        message: String,
+        retryable: Bool = false,
+        retryAfterSeconds: Int? = nil
+    ) {
         self.code = code
         self.message = message
         self.retryable = retryable
+        self.retryAfterSeconds = retryAfterSeconds
     }
 }

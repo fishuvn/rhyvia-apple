@@ -79,6 +79,8 @@ targets:
         product: RhyviaAuth
       - package: RhyviaKit
         product: RhyviaCore
+      - package: RhyviaKit
+        product: RhyviaNetworking
 
 schemes:
   Rhyvia:

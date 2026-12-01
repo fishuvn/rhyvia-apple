@@ -20,10 +20,12 @@ struct RhyviaApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AdaptiveRootView(environment: environment)
-                .onOpenURL { url in
-                    _ = AuthCallbackParser.parse(url)
-                }
+            AdaptiveRootView(environment: environment) { props in
+                RhyviaMapLibreView(props: props)
+            }
+            .onOpenURL { url in
+                _ = AuthCallbackParser.parse(url)
+            }
         }
     }
 }
