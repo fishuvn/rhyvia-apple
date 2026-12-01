@@ -45,7 +45,7 @@ public final class VenueContributionsStore {
 
     public func syncSession(_ session: StoredAuthSession?) {
         let validUID = validSession(session)?.userID
-        if validUID != activeUserID {
+        if let previousUID = activeUserID, validUID != previousUID {
             activeUserID = validUID
             cabinetConfirmStates = [:]
             problemReportDraft = nil
@@ -56,6 +56,8 @@ public final class VenueContributionsStore {
             myVenueChangeRequests = []
             isLoadingHistory = false
             historyError = nil
+        } else if activeUserID == nil, let validUID {
+            activeUserID = validUID
         }
     }
 
