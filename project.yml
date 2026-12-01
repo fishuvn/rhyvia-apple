@@ -60,15 +60,33 @@ targets:
       - package: MapLibre
         product: MapLibre
 
+  RhyviaTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: RhyviaTests
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: Rhyvia
+      - package: RhyviaKit
+        product: RhyviaAppShell
+      - package: RhyviaKit
+        product: RhyviaAuth
+      - package: RhyviaKit
+        product: RhyviaCore
+
 schemes:
   Rhyvia:
     build:
       targets:
         Rhyvia: all
+        RhyviaTests: [test]
     test:
       config: Debug
       targets:
-        - name: RhyviaKit/RhyviaCoreTests
-        - name: RhyviaKit/RhyviaNetworkingTests
-        - name: RhyviaKit/RhyviaAuthTests
-        - name: RhyviaKit/RhyviaAppShellTests
+        - name: RhyviaTests

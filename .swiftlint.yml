@@ -1,5 +1,6 @@
 included:
   - Rhyvia
+  - RhyviaTests
   - Packages/RhyviaKit/Sources
   - Packages/RhyviaKit/Tests
 
