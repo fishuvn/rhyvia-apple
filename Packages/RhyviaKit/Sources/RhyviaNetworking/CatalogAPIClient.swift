@@ -81,7 +81,7 @@ public struct CatalogAPIClient: CatalogRemoteDataSource, Sendable {
         let normalized = query.normalized()
         var items: [URLQueryItem] = []
         if let gameSlug = normalized.gameSlug { items.append(URLQueryItem(name: "game", value: gameSlug)) }
-        if let q = normalized.query { items.append(URLQueryItem(name: "q", value: q)) }
+        if let searchText = normalized.query { items.append(URLQueryItem(name: "q", value: searchText)) }
         if let genre = normalized.genre { items.append(URLQueryItem(name: "genre", value: genre)) }
         if let difficulty = normalized.difficulty { items.append(URLQueryItem(name: "difficulty", value: difficulty)) }
         if let minLevel = normalized.minLevel { items.append(URLQueryItem(name: "minLevel", value: String(minLevel))) }

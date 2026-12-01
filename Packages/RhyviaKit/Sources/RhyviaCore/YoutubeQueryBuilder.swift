@@ -99,7 +99,7 @@ public enum YoutubeQueryBuilder {
                 output.append(hexDigits[Int(byte & 0x0F)])
             }
         }
-        return String(decoding: output, as: UTF8.self)
+        return String(bytes: output, encoding: .utf8) ?? ""
     }
 
     private static func isFormURLUnreserved(_ byte: UInt8) -> Bool {

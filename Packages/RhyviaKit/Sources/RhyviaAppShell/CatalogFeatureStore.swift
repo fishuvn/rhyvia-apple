@@ -2,6 +2,34 @@ import Foundation
 import Observation
 import RhyviaCore
 
+public struct SongFilterUpdate: Equatable, Sendable {
+    public let gameSlug: String?
+    public let genre: String?
+    public let difficulty: String?
+    public let minLevel: Double?
+    public let maxLevel: Double?
+    public let version: String?
+    public let sort: SongSortOption
+
+    public init(
+        gameSlug: String? = nil,
+        genre: String? = nil,
+        difficulty: String? = nil,
+        minLevel: Double? = nil,
+        maxLevel: Double? = nil,
+        version: String? = nil,
+        sort: SongSortOption = .releaseDateDesc
+    ) {
+        self.gameSlug = gameSlug
+        self.genre = genre
+        self.difficulty = difficulty
+        self.minLevel = minLevel
+        self.maxLevel = maxLevel
+        self.version = version
+        self.sort = sort
+    }
+}
+
 public enum GamesLoadState: Equatable, Sendable {
     case loading
     case content(games: [Game], isOfflineFallback: Bool, isStale: Bool, notice: String?)
@@ -113,25 +141,17 @@ public final class CatalogFeatureStore {
         }
     }
 
-    public func updateSongFilters(
-        gameSlug: String?,
-        genre: String?,
-        difficulty: String?,
-        minLevel: Double?,
-        maxLevel: Double?,
-        version: String?,
-        sort: SongSortOption
-    ) async {
-        let gameChanged = gameSlug != songQuery.gameSlug
+    public func updateSongFilters(_ update: SongFilterUpdate) async {
+        let gameChanged = update.gameSlug != songQuery.gameSlug
         let next = SongSearchQuery(
-            gameSlug: gameSlug,
+            gameSlug: update.gameSlug,
             query: songQuery.query,
-            genre: gameChanged ? nil : genre,
-            difficulty: gameChanged ? nil : difficulty,
-            minLevel: minLevel,
-            maxLevel: maxLevel,
-            version: gameChanged ? nil : version,
-            sort: sort,
+            genre: gameChanged ? nil : update.genre,
+            difficulty: gameChanged ? nil : update.difficulty,
+            minLevel: update.minLevel,
+            maxLevel: update.maxLevel,
+            version: gameChanged ? nil : update.version,
+            sort: update.sort,
             page: 1,
             limit: songQuery.limit,
             includeFacets: gameChanged || facets.genres.isEmpty

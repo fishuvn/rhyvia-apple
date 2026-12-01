@@ -179,13 +179,15 @@ struct CatalogFeatureStoreTests {
         }
 
         await store.updateSongFilters(
-            gameSlug: "maimai-dx",
-            genre: nil,
-            difficulty: "MASTER",
-            minLevel: 12.0,
-            maxLevel: 14.0,
-            version: nil,
-            sort: .levelDesc
+            SongFilterUpdate(
+                gameSlug: "maimai-dx",
+                genre: nil,
+                difficulty: "MASTER",
+                minLevel: 12.0,
+                maxLevel: 14.0,
+                version: nil,
+                sort: .levelDesc
+            )
         )
         await store.goToPage(2)
         let recorded = await remote.recordedQueries

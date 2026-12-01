@@ -79,7 +79,7 @@ struct CatalogCacheStoreTests {
     func enforcesTTLAndOlderResponseProtection() async throws {
         let container = try RhyviaCacheStore.makeContainer(inMemory: true)
         let store = RhyviaCacheStore(modelContainer: container)
-        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        let baseTime = Date(timeIntervalSince1970: 1_700_000_000)
 
         let newer = [
             Game(
@@ -102,16 +102,16 @@ struct CatalogCacheStoreTests {
             ),
         ]
 
-        let savedNewer = try await store.saveGames(newer, fetchedAt: t0.addingTimeInterval(5), cachedAt: t0)
-        let savedOlder = try await store.saveGames(older, fetchedAt: t0, cachedAt: t0)
+        let savedNewer = try await store.saveGames(newer, fetchedAt: baseTime.addingTimeInterval(5), cachedAt: baseTime)
+        let savedOlder = try await store.saveGames(older, fetchedAt: baseTime, cachedAt: baseTime)
         #expect(savedNewer == true)
         #expect(savedOlder == false)
 
-        let fresh = await store.readGames(now: t0.addingTimeInterval(RhyviaCacheBounds.gamesTTLSeconds - 1))
+        let fresh = await store.readGames(now: baseTime.addingTimeInterval(RhyviaCacheBounds.gamesTTLSeconds - 1))
         #expect(fresh.isStale == false)
         #expect(fresh.games.first?.name == "maimai DX New")
 
-        let stale = await store.readGames(now: t0.addingTimeInterval(RhyviaCacheBounds.gamesTTLSeconds + 1))
+        let stale = await store.readGames(now: baseTime.addingTimeInterval(RhyviaCacheBounds.gamesTTLSeconds + 1))
         #expect(stale.isStale == true)
         #expect(stale.games.first?.name == "maimai DX New")
 
@@ -119,13 +119,13 @@ struct CatalogCacheStoreTests {
         let olderSong = makeSong(index: 1, title: "Older Title")
         try await store.upsertSongs(
             [newerSong],
-            accessedAt: t0.addingTimeInterval(2),
-            fetchedAt: t0.addingTimeInterval(2)
+            accessedAt: baseTime.addingTimeInterval(2),
+            fetchedAt: baseTime.addingTimeInterval(2)
         )
         try await store.upsertSongs(
             [olderSong],
-            accessedAt: t0.addingTimeInterval(3),
-            fetchedAt: t0.addingTimeInterval(1)
+            accessedAt: baseTime.addingTimeInterval(3),
+            fetchedAt: baseTime.addingTimeInterval(1)
         )
         #expect(await store.readSong(id: "song-0001")?.title == "Newer Title")
     }
@@ -134,14 +134,14 @@ struct CatalogCacheStoreTests {
     func supportsOfflineQueriesRollbackAndConcurrency() async throws {
         let container = try RhyviaCacheStore.makeContainer(inMemory: true)
         let store = RhyviaCacheStore(modelContainer: container)
-        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        let baseTime = Date(timeIntervalSince1970: 1_700_000_000)
 
         let seed = [
             makeSong(index: 1, gameSlug: "maimai-dx", title: "Altale", level: 13.7),
             makeSong(index: 2, gameSlug: "maimai-dx", title: "Pandora Paradoxxx", level: 15.0),
             makeSong(index: 3, gameSlug: "sound-voltex", title: "Lachryma", level: 20.0),
         ]
-        try await store.upsertSongs(seed, accessedAt: t0, fetchedAt: t0)
+        try await store.upsertSongs(seed, accessedAt: baseTime, fetchedAt: baseTime)
 
         let offline = await store.queryCachedSongs(
             SongSearchQuery(
@@ -156,7 +156,7 @@ struct CatalogCacheStoreTests {
 
         // Interrupted write rolled back cleanly
         let interrupted = makeSong(index: 999, title: "Rolled Back")
-        await store.stageAndRollbackInterruptedWrite(song: interrupted, accessedAt: t0, fetchedAt: t0)
+        await store.stageAndRollbackInterruptedWrite(song: interrupted, accessedAt: baseTime, fetchedAt: baseTime)
         #expect(await store.readSong(id: "song-0999") == nil)
         #expect(await store.songCount() == 3)
 
@@ -164,9 +164,9 @@ struct CatalogCacheStoreTests {
         try await withThrowingTaskGroup(of: Void.self) { group in
             for worker in 1...6 {
                 let batch = ((worker * 100)...(worker * 100 + 25)).map { makeSong(index: $0) }
-                let ts = t0.addingTimeInterval(Double(worker))
+                let timestamp = baseTime.addingTimeInterval(Double(worker))
                 group.addTask {
-                    try await store.upsertSongs(batch, accessedAt: ts, fetchedAt: ts)
+                    try await store.upsertSongs(batch, accessedAt: timestamp, fetchedAt: timestamp)
                 }
             }
             try await group.waitForAll()
