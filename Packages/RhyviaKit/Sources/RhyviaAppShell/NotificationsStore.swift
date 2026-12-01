@@ -43,7 +43,7 @@ public final class NotificationsStore {
     }
 
     public func syncSession(_ session: StoredAuthSession?) {
-        let validUID = validSession(session)?.userId
+        let validUID = validSession(session)?.userID
         if validUID != activeUserID {
             activeUserID = validUID
             items = []
@@ -176,7 +176,7 @@ public final class NotificationsStore {
         preferencesError = nil
         let outcome = await remote.fetchNotificationPreferences(
             accessToken: valid.accessToken,
-            userID: valid.userId
+            userID: valid.userID
         )
         switch outcome {
         case .success(let loaded):
@@ -197,7 +197,7 @@ public final class NotificationsStore {
         guard let valid = validSession(session) else {
             return .failure(AppError(code: .unauthenticated, message: "Sign in to continue."))
         }
-        let previous = preferences ?? NotificationPreferences(userID: valid.userId)
+        let previous = preferences ?? NotificationPreferences(userID: valid.userID)
         var next = previous
         mutate(&next)
         preferences = next

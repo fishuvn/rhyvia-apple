@@ -197,7 +197,7 @@ public actor PushTokenLifecycleActor {
         centerClient: any PushNotificationCenterClient,
         metadataStore: any PushMetadataStoring,
         appVersion: String,
-        pushEnvironment: PushEnvironment = Self.defaultPushEnvironment,
+        pushEnvironment: PushEnvironment = PushTokenLifecycleActor.defaultPushEnvironment,
         clock: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSince1970 }
     ) {
         self.remote = remote
@@ -345,7 +345,7 @@ public actor PushTokenLifecycleActor {
             updateRegistered(false, pendingCleanup: meta.pendingCleanupToken != nil, error: nil)
             return .success(())
         }
-        let unchanged = meta.lastRegisteredUserID == session.userId
+        let unchanged = meta.lastRegisteredUserID == session.userID
             && meta.lastRegisteredToken == tokenHex
             && meta.lastRegisteredAppVersion == appVersion
             && meta.pendingCleanupToken == nil
@@ -364,7 +364,7 @@ public actor PushTokenLifecycleActor {
         let result = await remote.registerPushToken(accessToken: session.accessToken, request: request)
         switch result {
         case .success:
-            meta.lastRegisteredUserID = session.userId
+            meta.lastRegisteredUserID = session.userID
             meta.lastRegisteredToken = tokenHex
             meta.lastRegisteredAppVersion = appVersion
             meta.pendingCleanupToken = nil

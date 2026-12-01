@@ -141,13 +141,13 @@ private actor FakeInboxRemote: NotificationRemoteDataSource {
 @Suite("M4 Contributions & Notifications Stores")
 struct M4ContributionsAndNotificationsTests {
     private let userA = StoredAuthSession(
-        userId: "11111111-1111-4111-8111-111111111111",
+        userID: "11111111-1111-4111-8111-111111111111",
         accessToken: "jwt-a",
         refreshToken: "ref-a",
         expiresAtEpochSec: 2_000_000_000
     )
     private let userB = StoredAuthSession(
-        userId: "22222222-2222-4222-8222-222222222222",
+        userID: "22222222-2222-4222-8222-222222222222",
         accessToken: "jwt-b",
         refreshToken: "ref-b",
         expiresAtEpochSec: 2_000_000_000
@@ -216,7 +216,7 @@ struct M4ContributionsAndNotificationsTests {
         [
             NotificationItem(
                 id: "n1",
-                recipientID: userA.userId,
+                recipientID: userA.userID,
                 type: .forumReply,
                 title: "New reply",
                 body: "Someone replied.",
@@ -225,7 +225,7 @@ struct M4ContributionsAndNotificationsTests {
             ),
             NotificationItem(
                 id: "n2",
-                recipientID: userA.userId,
+                recipientID: userA.userID,
                 type: .venueRequestApproved,
                 title: "Approved",
                 body: "Approved.",
@@ -234,7 +234,7 @@ struct M4ContributionsAndNotificationsTests {
             ),
             NotificationItem(
                 id: "n3",
-                recipientID: userA.userId,
+                recipientID: userA.userID,
                 type: .accountSecurity,
                 title: "Security",
                 body: "Status changed.",

@@ -44,7 +44,7 @@ public final class VenueContributionsStore {
     }
 
     public func syncSession(_ session: StoredAuthSession?) {
-        let validUID = validSession(session)?.userId
+        let validUID = validSession(session)?.userID
         if validUID != activeUserID {
             activeUserID = validUID
             cabinetConfirmStates = [:]
@@ -117,7 +117,7 @@ public final class VenueContributionsStore {
         problemReportState = .submitting
         let outcome = await remote.submitProblemReport(
             accessToken: valid.accessToken,
-            reporterID: valid.userId,
+            reporterID: valid.userID,
             draft: draft
         )
         switch outcome {
@@ -166,7 +166,7 @@ public final class VenueContributionsStore {
         venueChangeState = .submitting
         let outcome = await remote.submitVenueChangeRequest(
             accessToken: valid.accessToken,
-            submittedBy: valid.userId,
+            submittedBy: valid.userID,
             draft: draft
         )
         switch outcome {
@@ -195,12 +195,12 @@ public final class VenueContributionsStore {
         historyError = nil
         let reportsOutcome = await remote.fetchMyProblemReports(
             accessToken: valid.accessToken,
-            reporterID: valid.userId,
+            reporterID: valid.userID,
             limit: 25
         )
         let changesOutcome = await remote.fetchMyVenueChangeRequests(
             accessToken: valid.accessToken,
-            submittedBy: valid.userId,
+            submittedBy: valid.userID,
             limit: 25
         )
         if case .success(let reports) = reportsOutcome {
