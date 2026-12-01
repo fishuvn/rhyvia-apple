@@ -61,6 +61,7 @@ struct RhyviaApp: App {
     #if canImport(UIKit)
     @UIApplicationDelegateAdaptor(RhyviaAppDelegate.self) private var appDelegate
     #endif
+    @State private var pendingDeepLink: RhyviaDeepLink?
     private let environment: RhyviaEnvironment
     private let pushActor: PushTokenLifecycleActor
 
@@ -96,7 +97,11 @@ struct RhyviaApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AdaptiveRootView(environment: environment, pushActor: pushActor) { props in
+            AdaptiveRootView(
+                environment: environment,
+                pushActor: pushActor,
+                incomingDeepLink: $pendingDeepLink
+            ) { props in
                 RhyviaMapLibreView(props: props)
             }
             .task {
@@ -107,6 +112,9 @@ struct RhyviaApp: App {
                         let session = await KeychainTokenStore().readSession()
                         _ = await actor.didReceiveAPNsDeviceToken(data, session: session)
                     }
+                }
+                appDelegate.onValidatedDeepLink = { link in
+                    pendingDeepLink = link
                 }
                 #endif
             }
