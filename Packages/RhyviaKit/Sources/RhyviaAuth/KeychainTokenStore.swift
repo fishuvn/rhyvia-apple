@@ -63,9 +63,7 @@ public actor KeychainTokenStore: AuthTokenStore {
     }
 
     public func savePendingPKCE(state: String, codeVerifier: String) async throws {
-        guard let data = "\(state):\(codeVerifier)".data(using: .utf8) else {
-            throw KeychainStoreError.encodingFailed
-        }
+        let data = Data("\(state):\(codeVerifier)".utf8)
         try writeRaw(data, account: pkceAccount)
     }
 

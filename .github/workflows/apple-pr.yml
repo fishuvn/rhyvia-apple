@@ -73,10 +73,24 @@ jobs:
             -resultBundlePath build/iPad.xcresult \
             CODE_SIGNING_ALLOWED=NO
 
+      - name: Inspect resolved SwiftPM dependency graph (Package.resolved)
+        if: always()
+        run: |
+          RESOLVED="Rhyvia.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          if [[ -f "$RESOLVED" ]]; then
+            mkdir -p build
+            cp "$RESOLVED" build/Package.resolved
+            cat "$RESOLVED"
+          else
+            echo "Package.resolved not found at $RESOLVED"
+          fi
+
       - name: Upload Simulator Test Results (.xcresult)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: apple-simulator-xcresults
-          path: build/*.xcresult
+          path: |
+            build/*.xcresult
+            build/Package.resolved
           retention-days: 14
