@@ -14,7 +14,7 @@ private struct M5DeleteErrorCase: Decodable {
     let expectedRetryable: Bool
 }
 
-private actor M5ScriptedHTTPLoader: HTTPDataLoading {
+private actor M5ScriptedHTTPLoader: HTTPDataLoader {
     private let handler: @Sendable (URLRequest) -> (Int, Data)
     private var captured: [URLRequest] = []
 
@@ -22,7 +22,7 @@ private actor M5ScriptedHTTPLoader: HTTPDataLoading {
         self.handler = handler
     }
 
-    func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         captured.append(request)
         let (status, data) = handler(request)
         guard let url = request.url ?? URL(string: "https://example.invalid"),

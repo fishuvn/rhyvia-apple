@@ -55,12 +55,12 @@ public struct ForumAPIClient: ForumRemoteDataSource, Sendable {
         "id,thread_id,parent_id,author_id,body,is_hidden,created_at,updated_at," +
         "profiles!forum_posts_author_id_fkey(id,username,display_name,role)"
 
-    private let loader: any HTTPDataLoading
+    private let loader: any HTTPDataLoader
     private let environment: RhyviaEnvironment
     private let appVersion: String
 
     public init(
-        loader: any HTTPDataLoading = URLSession.shared,
+        loader: any HTTPDataLoader = URLSession.shared,
         environment: RhyviaEnvironment,
         appVersion: String
     ) {
@@ -262,17 +262,16 @@ private extension ForumAPIClient {
         parse: (Data) -> Result<T, AppError>
     ) async -> Result<T, AppError> {
         do {
-            let (data, response) = try await loader.load(req)
+            let (data, response) = try await loader.data(for: req)
             guard let http = response as? HTTPURLResponse else {
                 return .failure(AppError(code: .unavailable, message: "Network unavailable.", retryable: true))
             }
             if (200...299).contains(http.statusCode) {
                 return parse(data)
             }
-            let rawText = String(data: data, encoding: .utf8) ?? ""
-            let mapped = SupabaseErrorMapper.fromResponse(
+            let mapped = SupabaseErrorMapper.mapError(
                 httpStatus: http.statusCode,
-                rawBody: rawText,
+                data: data,
                 fallbackLabel: fallback
             )
             return .failure(mapped)
@@ -282,7 +281,7 @@ private extension ForumAPIClient {
     }
 
     func unconfiguredFailure<T>() -> Result<T, AppError> {
-        .failure(AppError(code: .unconfigured, message: "Supabase backend is not configured.", retryable: false))
+        .failure(AppError(code: .unavailable, message: "Supabase backend is not configured.", retryable: false))
     }
 
     func invalidURLFailure<T>() -> Result<T, AppError> {

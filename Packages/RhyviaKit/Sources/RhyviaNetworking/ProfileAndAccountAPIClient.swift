@@ -18,12 +18,12 @@ public struct ProfileAndAccountAPIClient: ProfileRemoteDataSource, AccountLifecy
     private static let profileSelect =
         "id,username,display_name,avatar_url,bio,home_country,role,is_banned,created_at,updated_at"
 
-    private let loader: any HTTPDataLoading
+    private let loader: any HTTPDataLoader
     private let environment: RhyviaEnvironment
     private let appVersion: String
 
     public init(
-        loader: any HTTPDataLoading = URLSession.shared,
+        loader: any HTTPDataLoader = URLSession.shared,
         environment: RhyviaEnvironment,
         appVersion: String
     ) {
@@ -126,7 +126,7 @@ public struct ProfileAndAccountAPIClient: ProfileRemoteDataSource, AccountLifecy
             AccountDeleteRequestPayload(confirmation: AccountDeletionContract.confirmationToken)
         )
         do {
-            let (data, response) = try await loader.load(req)
+            let (data, response) = try await loader.data(for: req)
             guard let http = response as? HTTPURLResponse else {
                 let err = AppError(code: .unavailable, message: "Could not reach deletion service.", retryable: true)
                 return .failure(err)
@@ -187,15 +187,15 @@ public struct ProfileAndAccountAPIClient: ProfileRemoteDataSource, AccountLifecy
                 retryable: false
             )
         }
-        return SupabaseErrorMapper.fromResponse(
+        return SupabaseErrorMapper.mapError(
             httpStatus: httpStatus,
-            rawBody: rawBody,
+            data: Data(rawBody.utf8),
             fallbackLabel: "account deletion"
         )
     }
 
     private func unconfiguredFailure<T>() -> Result<T, AppError> {
-        .failure(AppError(code: .unconfigured, message: "Supabase backend is not configured.", retryable: false))
+        .failure(AppError(code: .unavailable, message: "Supabase backend is not configured.", retryable: false))
     }
 
     private func applyAuthHeaders(_ req: inout URLRequest, accessToken: String) {
@@ -212,15 +212,14 @@ public struct ProfileAndAccountAPIClient: ProfileRemoteDataSource, AccountLifecy
         parse: (Data) -> Result<T, AppError>
     ) async -> Result<T, AppError> {
         do {
-            let (data, response) = try await loader.load(req)
+            let (data, response) = try await loader.data(for: req)
             guard let http = response as? HTTPURLResponse else {
                 return .failure(AppError(code: .unavailable, message: "Network unavailable.", retryable: true))
             }
             if (200...299).contains(http.statusCode) { return parse(data) }
-            let rawText = String(data: data, encoding: .utf8) ?? ""
-            let mapped = SupabaseErrorMapper.fromResponse(
+            let mapped = SupabaseErrorMapper.mapError(
                 httpStatus: http.statusCode,
-                rawBody: rawText,
+                data: data,
                 fallbackLabel: fallback
             )
             return .failure(mapped)
