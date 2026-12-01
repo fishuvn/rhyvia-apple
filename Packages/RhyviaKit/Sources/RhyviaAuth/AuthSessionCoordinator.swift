@@ -1,6 +1,9 @@
 import AuthenticationServices
 import Foundation
 import Observation
+#if canImport(UIKit)
+import UIKit
+#endif
 
 public enum AuthState: Equatable, Sendable {
     case loading

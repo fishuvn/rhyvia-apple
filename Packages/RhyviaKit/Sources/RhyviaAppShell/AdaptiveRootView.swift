@@ -42,7 +42,9 @@ public enum TopLevelDestination: String, CaseIterable, Identifiable, Sendable {
 
 /// Adaptive iPhone (`TabView`) and iPad (`NavigationSplitView` + keyboard shortcuts) root shell.
 public struct AdaptiveRootView: View {
+    #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
     @State private var selectedDestination: TopLevelDestination = .map
     private let environment: RhyviaEnvironment
 
@@ -52,11 +54,15 @@ public struct AdaptiveRootView: View {
 
     public var body: some View {
         Group {
+            #if os(iOS)
             if sizeClass == .regular {
                 iPadSplitShell
             } else {
                 iPhoneTabShell
             }
+            #else
+            iPadSplitShell
+            #endif
         }
         .tint(RhyviaColor.terracotta)
     }

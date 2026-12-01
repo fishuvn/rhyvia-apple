@@ -5,6 +5,7 @@ let package = Package(
     name: "RhyviaKit",
     platforms: [
         .iOS(.v17),
+        .macOS(.v14),
     ],
     products: [
         .library(name: "RhyviaCore", targets: ["RhyviaCore"]),
