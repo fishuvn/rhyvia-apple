@@ -272,8 +272,10 @@ public struct MediaAPIClient: MediaRemoteDataSource, Sendable {
         }
         return request
     }
+}
 
-    private func validateAuthorizeRequest(
+private extension MediaAPIClient {
+    func validateAuthorizeRequest(
         accessToken: String,
         request: MediaUploadAuthorizationRequest
     ) -> AppError? {
@@ -296,7 +298,7 @@ public struct MediaAPIClient: MediaRemoteDataSource, Sendable {
         return nil
     }
 
-    private func makeAuthenticatedAPIRequest(
+    func makeAuthenticatedAPIRequest(
         url: URL,
         method: String,
         accessToken: String?
@@ -314,7 +316,7 @@ public struct MediaAPIClient: MediaRemoteDataSource, Sendable {
         return request
     }
 
-    private func executePresignedPut(_ request: URLRequest) async throws -> Result<Void, AppError> {
+    func executePresignedPut(_ request: URLRequest) async throws -> Result<Void, AppError> {
         let (data, response): (Data, URLResponse)
         do {
             (data, response) = try await loader.data(for: request)
@@ -335,7 +337,7 @@ public struct MediaAPIClient: MediaRemoteDataSource, Sendable {
         return .success(())
     }
 
-    private func performJSONRequest<T: Decodable & Sendable>(
+    func performJSONRequest<T: Decodable & Sendable>(
         _ request: URLRequest,
         as type: T.Type,
         resourceLabel: String

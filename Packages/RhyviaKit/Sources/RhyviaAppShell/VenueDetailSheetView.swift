@@ -237,9 +237,11 @@ public struct VenueDetailSheetView: View {
         .padding(12)
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
     }
+}
 
+private extension VenueDetailSheetView {
     @ViewBuilder
-    private func cabinetConfirmView(
+    func cabinetConfirmView(
         cabinetID: String,
         state: CabinetConfirmState,
         store: VenueContributionsStore

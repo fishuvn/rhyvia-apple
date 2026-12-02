@@ -300,6 +300,22 @@ struct MediaAPIClientTests {
         }
     }
 
+    private func assertFailure<T>(
+        _ result: Result<T, AppError>,
+        code: CanonicalErrorCode,
+        retryable: Bool
+    ) {
+        if case .failure(let error) = result {
+            #expect(error.code == code)
+            #expect(error.retryable == retryable)
+        } else {
+            Issue.record("Expected failure with code \(code.rawValue)")
+        }
+    }
+}
+
+@Suite("M8 MediaImageCache Privacy & Eviction")
+struct MediaImageCacheTests {
     @Test("MediaImageCache enforces bounds, refuses private/signed URLs, invalidates, and clears all")
     func mediaImageCachePrivacyAndBounds() async throws {
         let cache = MediaImageCache(maxEntries: 2, maxBytes: 10)
@@ -330,19 +346,6 @@ struct MediaAPIClientTests {
         await cache.clearAll()
         #expect(await cache.entryCount == 0)
         #expect(await cache.totalBytes == 0)
-    }
-
-    private func assertFailure<T>(
-        _ result: Result<T, AppError>,
-        code: CanonicalErrorCode,
-        retryable: Bool
-    ) {
-        if case .failure(let error) = result {
-            #expect(error.code == code)
-            #expect(error.retryable == retryable)
-        } else {
-            Issue.record("Expected failure with code \(code.rawValue)")
-        }
     }
 }
 
