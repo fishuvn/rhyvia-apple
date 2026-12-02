@@ -12,12 +12,12 @@ private actor StubVenueRepoForRouting: VenueRepositoryProtocol {
         DefaultVenueRepository.defaultMapStyles
     }
 
-    func fetchBounds(query: VenueBoundsQuery) async -> VenueListLoadResult {
-        VenueListLoadResult(venues: [], source: .remote, isStale: false)
+    func loadVenuesInBounds(_ query: VenueBoundsQuery) async throws -> VenueListLoadResult {
+        .live(venues: [], totalInBounds: 0, truncated: false, fetchedAt: Date(), cacheMaxAgeSeconds: 30)
     }
 
-    func fetchNearby(query: VenueNearbyQuery) async -> VenueListLoadResult {
-        VenueListLoadResult(venues: [], source: .remote, isStale: false)
+    func loadNearbyVenues(_ query: VenueNearbyQuery) async throws -> VenueListLoadResult {
+        .live(venues: [], totalInBounds: nil, truncated: false, fetchedAt: Date(), cacheMaxAgeSeconds: 30)
     }
 
     func loadVenueDetail(slug: String, forceRefresh: Bool) async throws -> VenueDetailLoadResult {
@@ -28,18 +28,20 @@ private actor StubVenueRepoForRouting: VenueRepositoryProtocol {
             name: "Round1 Shibuya",
             address: "1-2-3 Shibuya",
             city: "Tokyo",
-            countryCode: "JP"
+            countryCode: "JP",
+            lat: 35.6619,
+            lng: 139.6987
         )
-        return VenueDetailLoadResult(
+        return .live(
             detail: PublicVenueDetailResponse(venue: venue),
-            source: .remote,
-            isStale: false
+            fetchedAt: Date()
         )
     }
 }
 
-private struct StubLocationProviderForRouting: OneShotLocationProviding {
-    func requestCurrentLocation() async -> LocationRequestOutcome { .denied }
+@MainActor
+private final class StubLocationProviderForRouting: OneShotLocationProviding {
+    func requestCurrentLocation() async -> LocationFixResult { .permissionDenied }
 }
 
 private actor StubForumRemoteForRouting: ForumRemoteDataSource {
@@ -58,9 +60,9 @@ private actor StubForumRemoteForRouting: ForumRemoteDataSource {
                 categoryID: "general",
                 title: "Deep-linked thread",
                 body: "Body",
-                author: ForumAuthorSummary(id: "u1", username: "player"),
+                lastActivityAt: "2026-12-01T00:00:00Z",
                 createdAt: "2026-12-01T00:00:00Z",
-                lastActivityAt: "2026-12-01T00:00:00Z"
+                author: ForumAuthorSummary(id: "u1", username: "player")
             )
         )
     }
