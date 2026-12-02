@@ -164,7 +164,11 @@ public enum AuthCallbackResult: Equatable, Sendable {
 }
 
 public enum AuthCallbackParser {
-    private static let allowedHTTPSHosts: Set<String> = ["rhyvia.app", "staging.rhyvia.app"]
+    private static let allowedHTTPSHosts: Set<String> = [
+        "rhyvia.app",
+        "staging.rhyvia.app",
+        "rhyvia-staging.vercel.app"
+    ]
     private static let allowedCustomSchemes: Set<String> = ["rhyvia", "rhyvia-staging", "rhyvia-dev"]
 
     public static func parse(_ url: URL) -> AuthCallbackResult {

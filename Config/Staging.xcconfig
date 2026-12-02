@@ -1,8 +1,10 @@
 // Public non-secret Staging configuration
 PRODUCT_BUNDLE_IDENTIFIER = app.rhyvia.apple.staging
 RHYVIA_ENV_NAME = staging
-RHYVIA_WEB_ORIGIN = https:/$()/staging.rhyvia.app
+RHYVIA_WEB_ORIGIN = https:/$()/rhyvia-staging.vercel.app
 RHYVIA_SUPABASE_URL =
 RHYVIA_SUPABASE_ANON_KEY =
 RHYVIA_OAUTH_SCHEME = rhyvia-staging
 RHYVIA_APNS_ENVIRONMENT = sandbox
+RHYVIA_SUPPORT_URL =
+RHYVIA_SUPPORT_EMAIL =
