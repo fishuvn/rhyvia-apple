@@ -94,23 +94,11 @@ public struct VenueDetailSheetView: View {
                     verifiedAt: venue.verifiedAt,
                     inventoryConfirmedAt: venue.lastInventoryConfirmedAt
                 )
+                if !detail.photos.isEmpty {
+                    VenuePhotoStripView(photos: detail.photos)
+                }
                 if let contributionsStore {
-                    HStack(spacing: 8) {
-                        Button("Report issue") {
-                            contributionsStore.startProblemReportDraft(venueID: venue.id, cabinetID: nil)
-                            showReportSheet = true
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        Button("Suggest edit") {
-                            contributionsStore.startVenueChangeDraft(
-                                VenueChangeRequestDraft(requestType: .updateVenue, venueID: venue.id)
-                            )
-                            showEditSheet = true
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                    }
+                    contributionActionsRow(venueID: venue.id, store: contributionsStore)
                 }
                 metadataSection(venue: venue)
                 cabinetsSection(cabinets: detail.cabinets)
@@ -126,6 +114,25 @@ public struct VenueDetailSheetView: View {
             if let contributionsStore {
                 VenueChangeRequestSheetView(store: contributionsStore, session: session)
             }
+        }
+    }
+
+    private func contributionActionsRow(venueID: String, store: VenueContributionsStore) -> some View {
+        HStack(spacing: 8) {
+            Button("Report issue") {
+                store.startProblemReportDraft(venueID: venueID, cabinetID: nil)
+                showReportSheet = true
+            }
+            .buttonStyle(.bordered)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            Button("Suggest edit") {
+                store.startVenueChangeDraft(
+                    VenueChangeRequestDraft(requestType: .updateVenue, venueID: venueID)
+                )
+                showEditSheet = true
+            }
+            .buttonStyle(.bordered)
+            .frame(maxWidth: .infinity, minHeight: 44)
         }
     }
 

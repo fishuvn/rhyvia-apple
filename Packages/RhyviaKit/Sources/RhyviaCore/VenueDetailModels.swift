@@ -254,6 +254,8 @@ public struct PublicVenuePhoto: Codable, Equatable, Identifiable, Sendable {
     public let photoType: String
     public let isCover: Bool
     public let createdAt: String
+    public let mediaID: String?
+    public let variants: MediaVariantMap?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -263,6 +265,8 @@ public struct PublicVenuePhoto: Codable, Equatable, Identifiable, Sendable {
         case photoType = "photo_type"
         case isCover = "is_cover"
         case createdAt = "created_at"
+        case mediaID = "media_id"
+        case variants
     }
 
     public init(
@@ -272,7 +276,9 @@ public struct PublicVenuePhoto: Codable, Equatable, Identifiable, Sendable {
         caption: String? = nil,
         photoType: String = "atmosphere",
         isCover: Bool = false,
-        createdAt: String = ""
+        createdAt: String = "",
+        mediaID: String? = nil,
+        variants: MediaVariantMap? = nil
     ) {
         self.id = id
         self.cabinetID = cabinetID
@@ -281,6 +287,16 @@ public struct PublicVenuePhoto: Codable, Equatable, Identifiable, Sendable {
         self.photoType = photoType
         self.isCover = isCover
         self.createdAt = createdAt
+        self.mediaID = mediaID
+        self.variants = variants
+    }
+
+    public func displayURL(preferred: MediaImageVariant) -> String? {
+        if let variants {
+            return variants.pickDisplayURL(preferred: preferred, fallbackURL: mediaURL)
+        }
+        let trimmed = mediaURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 }
 

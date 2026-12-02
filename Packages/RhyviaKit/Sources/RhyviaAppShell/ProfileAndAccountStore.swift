@@ -35,6 +35,8 @@ public final class ProfileAndAccountStore {
     private let profileRemote: any ProfileRemoteDataSource
     private let accountRemote: any AccountLifecycleRemoteDataSource
     private let cache: (any ForumCacheProtocol)?
+    private let mediaImageCache: MediaImageCache
+    private let onAccountMediaReset: (@MainActor () -> Void)?
     private let performLocalSignOut: @Sendable (StoredAuthSession?) async -> Void
     private let clock: @Sendable () -> Date
 
@@ -43,11 +45,15 @@ public final class ProfileAndAccountStore {
         accountRemote: any AccountLifecycleRemoteDataSource,
         cache: (any ForumCacheProtocol)? = nil,
         performLocalSignOut: @escaping @Sendable (StoredAuthSession?) async -> Void = { _ in },
-        clock: @escaping @Sendable () -> Date = { Date() }
+        clock: @escaping @Sendable () -> Date = { Date() },
+        mediaImageCache: MediaImageCache = .shared,
+        onAccountMediaReset: (@MainActor () -> Void)? = nil
     ) {
         self.profileRemote = profileRemote
         self.accountRemote = accountRemote
         self.cache = cache
+        self.mediaImageCache = mediaImageCache
+        self.onAccountMediaReset = onAccountMediaReset
         self.performLocalSignOut = performLocalSignOut
         self.clock = clock
     }
@@ -56,6 +62,7 @@ public final class ProfileAndAccountStore {
         let validUID = validSession(session)?.userID
         if let prevUID = activeUserID, validUID != prevUID {
             try? await cache?.wipeAccountScopedData()
+            await clearMediaCaches()
             resetState(activeUserID: validUID)
         } else if activeUserID == nil, let validUID {
             activeUserID = validUID
@@ -133,6 +140,7 @@ public final class ProfileAndAccountStore {
         accountActionState = .working
         await performLocalSignOut(session)
         try? await cache?.wipeAccountScopedData()
+        await clearMediaCaches()
         resetState(activeUserID: nil)
         accountActionState = .signedOut
     }
@@ -168,6 +176,7 @@ public final class ProfileAndAccountStore {
         case .success(let deleted):
             await performLocalSignOut(valid)
             try? await cache?.wipeAccountScopedData()
+            await clearMediaCaches()
             resetState(activeUserID: nil)
             accountActionState = .deleted(deleted)
             return .success(deleted)
@@ -175,6 +184,12 @@ public final class ProfileAndAccountStore {
             accountActionState = .failed(appError)
             return .failure(appError)
         }
+    }
+
+    private func clearMediaCaches() async {
+        await mediaImageCache.clearAll()
+        URLCache.shared.removeAllCachedResponses()
+        onAccountMediaReset?()
     }
 
     private func resetState(activeUserID: String?) {
