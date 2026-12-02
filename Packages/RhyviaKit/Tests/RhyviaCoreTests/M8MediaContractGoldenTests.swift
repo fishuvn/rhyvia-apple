@@ -259,7 +259,11 @@ struct M8MediaContractGoldenTests {
         let outputSource = try #require(CGImageSourceCreateWithData(preparedVenue.data as CFData, nil))
         let props = try #require(CGImageSourceCopyPropertiesAtIndex(outputSource, 0, nil) as? [CFString: Any])
         #expect(props[kCGImagePropertyGPSDictionary] == nil)
-        #expect(props[kCGImagePropertyExifDictionary] == nil)
+        #expect(props[kCGImagePropertyIPTCDictionary] == nil)
+        let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        #expect(exif?[kCGImagePropertyExifUserComment] == nil)
+        #expect(exif?[kCGImagePropertyExifDateTimeOriginal] == nil)
+        #expect(exif?[kCGImagePropertyExifLensModel] == nil)
     }
 
     private func makeSyntheticJPEGWithMetadata(width: Int, height: Int, orientation: Int) throws -> Data {

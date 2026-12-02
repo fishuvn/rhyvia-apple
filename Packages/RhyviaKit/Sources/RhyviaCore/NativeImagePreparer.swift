@@ -189,16 +189,16 @@ public struct NativeImagePreparer: MediaImagePreparing, Sendable {
         guard let destination = CGImageDestinationCreateWithData(mutableData as CFMutableData, uti, 1, nil) else {
             return nil
         }
-        var properties: [CFString: Any] = [:]
+        var properties: [CFString: Any] = [
+            kCGImagePropertyGPSDictionary: kCFNull as Any,
+            kCGImagePropertyIPTCDictionary: kCFNull as Any,
+            kCGImagePropertyTIFFDictionary: kCFNull as Any,
+        ]
         if let quality {
             properties[kCGImageDestinationLossyCompressionQuality] = quality
         }
-        // Adding a fresh CGImage without copying source metadata strips EXIF, GPS, TIFF, and IPTC tags.
-        CGImageDestinationAddImage(
-            destination,
-            cgImage,
-            properties.isEmpty ? nil : (properties as CFDictionary)
-        )
+        // Adding a fresh CGImage with nulled GPS/IPTC/TIFF dictionaries strips sensitive camera & location tags.
+        CGImageDestinationAddImage(destination, cgImage, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else {
             return nil
         }
