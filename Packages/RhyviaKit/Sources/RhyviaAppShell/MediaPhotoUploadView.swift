@@ -167,13 +167,14 @@ public struct MediaPhotoUploadControl: View {
     @ViewBuilder
     private var photoPickerButton: some View {
         #if canImport(PhotosUI)
+        let title = pickerButtonTitle
         PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-            Label(pickerButtonTitle, systemImage: "photo.badge.plus")
+            Label(title, systemImage: "photo.badge.plus")
                 .frame(minHeight: 44)
         }
         .buttonStyle(.bordered)
         .disabled(isBusy || isDisabled || purpose == .reportMedia)
-        .accessibilityLabel(pickerButtonTitle)
+        .accessibilityLabel(title)
         #else
         Text("Photo library selection is unavailable on this platform.")
             .font(.caption)

@@ -110,7 +110,7 @@ public struct VenueDetailSheetView: View {
                         entityID: venue.id,
                         defaultPhotoType: "cabinet",
                         currentSession: { session },
-                        onCompleted: { _ in
+                        onUploadCompleted: { _ in
                             store.openVenueDetail(slug: venue.slug, forceRefresh: true)
                         }
                     )
