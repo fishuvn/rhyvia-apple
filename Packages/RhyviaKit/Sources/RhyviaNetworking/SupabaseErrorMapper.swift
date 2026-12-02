@@ -89,6 +89,13 @@ public enum SupabaseErrorMapper {
                 retryAfterSeconds: retryAfterSeconds ?? 60
             )
         }
+        if upperMessage.contains("UPLOAD_EXPIRED") {
+            return AppError(
+                code: .uploadExpired,
+                message: "Upload authorization has expired. Request a new upload authorization.",
+                retryable: true
+            )
+        }
         return nil
     }
 
@@ -100,18 +107,12 @@ public enum SupabaseErrorMapper {
             return AppError(code: .conflict, message: "This submission was already received.", retryable: false)
         }
         if upperMessage.contains("STALE_REVISION") {
-            return AppError(
-                code: .conflict,
-                message: "Venue changed since this request was submitted. Review latest state or Force Apply.",
-                retryable: false
-            )
+            let msg = "Venue changed since this request was submitted. Review latest state or Force Apply."
+            return AppError(code: .conflict, message: msg, retryable: false)
         }
         if upperMessage.contains("ALREADY_REVIEWED") {
-            return AppError(
-                code: .conflict,
-                message: "This item has already been reviewed by another moderator.",
-                retryable: false
-            )
+            let msg = "This item has already been reviewed by another moderator."
+            return AppError(code: .conflict, message: msg, retryable: false)
         }
         if pgCode == "42501" || upperMessage.contains("FORBIDDEN") || upperMessage.contains("CANNOT_BAN_SELF") {
             return AppError(code: .forbidden, message: "You do not have permission for this action.", retryable: false)
@@ -122,11 +123,12 @@ public enum SupabaseErrorMapper {
             || pgCode == "23514"
             || pgCode == "22P02"
         if isValidation {
-            return AppError(
-                code: .validationError,
-                message: "Check the submitted fields and try again.",
-                retryable: false
-            )
+            let msg = "Check the submitted fields and try again."
+            return AppError(code: .validationError, message: msg, retryable: false)
+        }
+        if pgCode?.uppercased() == "UPLOAD_EXPIRED" {
+            let msg = "Upload authorization has expired. Request a new upload authorization."
+            return AppError(code: .uploadExpired, message: msg, retryable: true)
         }
         if upperMessage.contains("NOT_FOUND") {
             return AppError(code: .notFound, message: "The requested record could not be found.", retryable: false)
@@ -150,13 +152,13 @@ public enum SupabaseErrorMapper {
         case 403:
             return AppError(code: .forbidden, message: "You do not have permission for this action.", retryable: false)
         case 404:
-            return AppError(
-                code: .notFound,
-                message: "Could not find the requested \(fallbackLabel).",
-                retryable: false
-            )
+            let notFoundMsg = "Could not find the requested \(fallbackLabel)."
+            return AppError(code: .notFound, message: notFoundMsg, retryable: false)
         case 409:
             return AppError(code: .conflict, message: "This submission was already received.", retryable: false)
+        case 410:
+            let expiredMsg = "Upload authorization has expired. Request a new upload authorization."
+            return AppError(code: .uploadExpired, message: message.isEmpty ? expiredMsg : message, retryable: true)
         case 429:
             return AppError(
                 code: .rateLimited,
@@ -165,17 +167,11 @@ public enum SupabaseErrorMapper {
                 retryAfterSeconds: retryAfterSeconds ?? 60
             )
         case 400...499:
-            return AppError(
-                code: .validationError,
-                message: message.isEmpty ? "Unable to process \(fallbackLabel)." : message,
-                retryable: false
-            )
+            let fallback = "Unable to process \(fallbackLabel)."
+            return AppError(code: .validationError, message: message.isEmpty ? fallback : message, retryable: false)
         default:
-            return AppError(
-                code: .unavailable,
-                message: "Service temporarily unavailable while updating \(fallbackLabel).",
-                retryable: true
-            )
+            let unavailableMsg = "Service temporarily unavailable while updating \(fallbackLabel)."
+            return AppError(code: .unavailable, message: unavailableMsg, retryable: true)
         }
     }
 }

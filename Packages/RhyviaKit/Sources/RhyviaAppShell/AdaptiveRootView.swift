@@ -260,7 +260,8 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
         profileRemote: any ProfileRemoteDataSource,
         accountRemote: any AccountLifecycleRemoteDataSource,
         cache: RhyviaCacheStore?,
-        pushActor: PushTokenLifecycleActor?
+        pushActor: PushTokenLifecycleActor?,
+        mediaImageCache: MediaImageCache = .shared
     ) -> ProfileAndAccountStore {
         ProfileAndAccountStore(
             profileRemote: profileRemote,
@@ -271,7 +272,8 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
                     _ = await pushActor.cleanupBeforeSignOut(session: session)
                 }
                 await KeychainTokenStore().clearAll()
-            }
+            },
+            mediaImageCache: mediaImageCache
         )
     }
 

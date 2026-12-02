@@ -91,7 +91,33 @@ public struct RhyviaEnvironment: Equatable, Sendable {
 
     public func venueDetailEndpointURL(slug: String) -> URL? {
         guard VenueSlugValidator.isValid(slug) else { return nil }
-        return URL(string: "\(webOrigin.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/api/venues/\(slug)")
+        return URL(string: "\(normalizedWebOrigin)/api/venues/\(slug)")
+    }
+
+    public var mediaUploadAuthorizationsURL: URL? {
+        guard !normalizedWebOrigin.isEmpty else { return nil }
+        return URL(string: "\(normalizedWebOrigin)/api/v1/media/upload-authorizations")
+    }
+
+    public func mediaCompleteURL(mediaID: String) -> URL? {
+        guard !normalizedWebOrigin.isEmpty, UUIDValidator.isValid(mediaID) else { return nil }
+        return URL(string: "\(normalizedWebOrigin)/api/v1/media/\(mediaID)/complete")
+    }
+
+    public func mediaResolveURL(mediaID: String, variant: MediaImageVariant? = nil) -> URL? {
+        guard !normalizedWebOrigin.isEmpty, UUIDValidator.isValid(mediaID) else { return nil }
+        guard var components = URLComponents(string: "\(normalizedWebOrigin)/api/v1/media/\(mediaID)/url") else {
+            return nil
+        }
+        if let variant {
+            components.queryItems = [URLQueryItem(name: "variant", value: variant.rawValue)]
+        }
+        return components.url
+    }
+
+    public func mediaDeleteURL(mediaID: String) -> URL? {
+        guard !normalizedWebOrigin.isEmpty, UUIDValidator.isValid(mediaID) else { return nil }
+        return URL(string: "\(normalizedWebOrigin)/api/v1/media/\(mediaID)")
     }
 
     public var supabaseRestGamesURL: URL? {

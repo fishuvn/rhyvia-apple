@@ -114,6 +114,7 @@ public enum CanonicalErrorCode: String, Codable, Equatable, Sendable {
     case notFound = "NOT_FOUND"
     case conflict = "CONFLICT"
     case rateLimited = "RATE_LIMITED"
+    case uploadExpired = "UPLOAD_EXPIRED"
     case unavailable = "UNAVAILABLE"
     case internalError = "INTERNAL_ERROR"
 }
