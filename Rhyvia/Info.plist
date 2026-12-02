@@ -33,6 +33,8 @@
             </array>
         </dict>
     </array>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>RhyviaEnvironmentName</key>
@@ -45,16 +47,20 @@
     <string>$(RHYVIA_SUPABASE_ANON_KEY)</string>
     <key>RhyviaOAuthScheme</key>
     <string>$(RHYVIA_OAUTH_SCHEME)</string>
+    <key>RHYVIA_APNS_ENVIRONMENT</key>
+    <string>$(RHYVIA_APNS_ENVIRONMENT)</string>
+    <key>RHYVIA_APNS_ENTITLEMENT_ENV</key>
+    <string>$(RHYVIA_APNS_ENTITLEMENT_ENV)</string>
+    <key>RHYVIA_PUSH_ENTITLED</key>
+    <string>$(RHYVIA_PUSH_ENTITLED)</string>
     <key>RhyviaSupportURL</key>
     <string>$(RHYVIA_SUPPORT_URL)</string>
     <key>RhyviaSupportEmail</key>
     <string>$(RHYVIA_SUPPORT_EMAIL)</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>RHYVIA uses your location while the app is open to find nearby rhythm-game arcades. Location is optional and never stored on our servers.</string>
-    <key>NSCameraUsageDescription</key>
-    <string>RHYVIA uses the camera only when you choose to photograph an arcade cabinet or attach issue evidence.</string>
     <key>NSPhotoLibraryUsageDescription</key>
-    <string>RHYVIA accesses selected photos or videos only when you upload venue photos or cabinet issue reports.</string>
+    <string>RHYVIA accesses selected photos only when you choose to upload venue photos or update your profile avatar.</string>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key>

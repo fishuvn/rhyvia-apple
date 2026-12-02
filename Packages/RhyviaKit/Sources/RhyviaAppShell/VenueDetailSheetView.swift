@@ -5,22 +5,27 @@ import RhyviaDesignSystem
 
 public struct VenueDetailSheetView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showReportSheet = false
     @State private var showEditSheet = false
     private let presentation: VenueDetailPresentation
     private let store: VenueDiscoveryStore
     private let contributionsStore: VenueContributionsStore?
+    private let mediaUploadStore: MediaUploadStore?
     private let session: StoredAuthSession?
 
     public init(
         presentation: VenueDetailPresentation,
         store: VenueDiscoveryStore,
         contributionsStore: VenueContributionsStore? = nil,
+        mediaUploadStore: MediaUploadStore? = nil,
         session: StoredAuthSession? = nil
     ) {
         self.presentation = presentation
         self.store = store
         self.contributionsStore = contributionsStore
+        self.mediaUploadStore = mediaUploadStore
         self.session = session
     }
 
@@ -42,6 +47,7 @@ public struct VenueDetailSheetView: View {
                     loadedScrollContent(detail: detail, isStale: isStale, notice: notice)
                 }
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: presentation.id)
             .navigationTitle(navigationTitleText)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -94,8 +100,20 @@ public struct VenueDetailSheetView: View {
                     verifiedAt: venue.verifiedAt,
                     inventoryConfirmedAt: venue.lastInventoryConfirmedAt
                 )
-                if !detail.photos.isEmpty {
+                if !detail.photos.isEmpty || mediaUploadStore != nil {
                     VenuePhotoStripView(photos: detail.photos)
+                }
+                if let mediaUploadStore {
+                    MediaPhotoUploadControl(
+                        store: mediaUploadStore,
+                        purpose: .venuePhoto,
+                        entityID: venue.id,
+                        defaultPhotoType: "cabinet",
+                        currentSession: { session },
+                        onUploadCompleted: { _ in
+                            store.openVenueDetail(slug: venue.slug, forceRefresh: true)
+                        }
+                    )
                 }
                 if let contributionsStore {
                     contributionActionsRow(venueID: venue.id, store: contributionsStore)
@@ -117,53 +135,99 @@ public struct VenueDetailSheetView: View {
         }
     }
 
+    @ViewBuilder
     private func contributionActionsRow(venueID: String, store: VenueContributionsStore) -> some View {
-        HStack(spacing: 8) {
-            Button("Report issue") {
-                store.startProblemReportDraft(venueID: venueID, cabinetID: nil)
-                showReportSheet = true
-            }
-            .buttonStyle(.bordered)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            Button("Suggest edit") {
-                store.startVenueChangeDraft(
-                    VenueChangeRequestDraft(requestType: .updateVenue, venueID: venueID)
-                )
-                showEditSheet = true
-            }
-            .buttonStyle(.bordered)
-            .frame(maxWidth: .infinity, minHeight: 44)
+        let reportButton = Button("Report issue") {
+            store.startProblemReportDraft(venueID: venueID, cabinetID: nil)
+            showReportSheet = true
         }
-    }
+        .buttonStyle(.bordered)
+        .frame(maxWidth: .infinity, minHeight: 44)
 
-    private func headerBlock(venue: PublicVenueDetail, badge: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            CabinetCountBadgeView(badgeLabel: badge, inventoryStatus: venue.inventoryStatus)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(venue.name)
-                    .font(.title3.bold())
-                Text("\(venue.address), \(venue.city), \(venue.countryCode)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 6) {
-                    let workingText = "\(venue.workingCabinetCount)/\(venue.totalCabinetCount) working"
-                    StatusPill(
-                        label: workingText,
-                        tone: venue.workingCabinetCount == venue.totalCabinetCount ? .healthy : .warning
-                    )
-                    if venue.openHighSeverityReportsCount > 0 {
-                        StatusPill(
-                            label: "\(venue.openHighSeverityReportsCount) high-severity issue(s)",
-                            tone: .critical
-                        )
-                    }
-                }
+        let editButton = Button("Suggest edit") {
+            store.startVenueChangeDraft(
+                VenueChangeRequestDraft(requestType: .updateVenue, venueID: venueID)
+            )
+            showEditSheet = true
+        }
+        .buttonStyle(.bordered)
+        .frame(maxWidth: .infinity, minHeight: 44)
+
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(spacing: 8) {
+                reportButton
+                editButton
+            }
+        } else {
+            HStack(spacing: 8) {
+                reportButton
+                editButton
             }
         }
     }
 
     @ViewBuilder
-    private func metadataSection(venue: PublicVenueDetail) -> some View {
+    private func headerBlock(venue: PublicVenueDetail, badge: String) -> some View {
+        let badgeView = CabinetCountBadgeView(badgeLabel: badge, inventoryStatus: venue.inventoryStatus)
+        let details = venueHeaderDetails(venue: venue)
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                badgeView
+                details
+            }
+        } else {
+            HStack(alignment: .top, spacing: 12) {
+                badgeView
+                details
+            }
+        }
+    }
+
+    private func venueHeaderDetails(venue: PublicVenueDetail) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(venue.name)
+                .font(.title3.bold())
+            Text("\(venue.address), \(venue.city), \(venue.countryCode)")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            headerStatusPills(venue: venue)
+        }
+    }
+
+    @ViewBuilder
+    private func headerStatusPills(venue: PublicVenueDetail) -> some View {
+        let workingText = "\(venue.workingCabinetCount)/\(venue.totalCabinetCount) working"
+        let workingPill = StatusPill(
+            label: workingText,
+            tone: venue.workingCabinetCount == venue.totalCabinetCount ? .healthy : .warning
+        )
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 6) {
+                workingPill
+                if venue.openHighSeverityReportsCount > 0 {
+                    StatusPill(
+                        label: "\(venue.openHighSeverityReportsCount) high-severity issue(s)",
+                        tone: .critical
+                    )
+                }
+            }
+        } else {
+            HStack(spacing: 6) {
+                workingPill
+                if venue.openHighSeverityReportsCount > 0 {
+                    StatusPill(
+                        label: "\(venue.openHighSeverityReportsCount) high-severity issue(s)",
+                        tone: .critical
+                    )
+                }
+            }
+        }
+    }
+}
+
+private extension VenueDetailSheetView {
+    @ViewBuilder
+    func metadataSection(venue: PublicVenueDetail) -> some View {
         if let hours = venue.hoursText, !hours.isEmpty {
             Label(hours, systemImage: "clock")
                 .font(.subheadline)
@@ -184,7 +248,7 @@ public struct VenueDetailSheetView: View {
         }
     }
 
-    private func cabinetsSection(cabinets: [PublicVenueCabinet]) -> some View {
+    func cabinetsSection(cabinets: [PublicVenueCabinet]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Cabinets (\(cabinets.count))")
                 .font(.headline)
@@ -200,7 +264,7 @@ public struct VenueDetailSheetView: View {
         }
     }
 
-    private func cabinetRow(_ cabinet: PublicVenueCabinet) -> some View {
+    func cabinetRow(_ cabinet: PublicVenueCabinet) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(cabinet.label)
@@ -237,9 +301,7 @@ public struct VenueDetailSheetView: View {
         .padding(12)
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
     }
-}
 
-private extension VenueDetailSheetView {
     @ViewBuilder
     func cabinetConfirmView(
         cabinetID: String,

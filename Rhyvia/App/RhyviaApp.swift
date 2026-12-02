@@ -3,12 +3,24 @@ import RhyviaAppShell
 import RhyviaAuth
 import RhyviaCore
 import RhyviaNetworking
+import RhyviaPersistence
 #if canImport(UIKit)
 import UIKit
 #endif
 #if canImport(UserNotifications)
 import UserNotifications
 #endif
+
+private struct AppAccountCacheWiper: AccountCacheWiper {
+    func wipeAccountScopedCaches() async {
+        if let container = try? RhyviaCacheStore.makeContainer(inMemory: false) {
+            let store = RhyviaCacheStore(modelContainer: container)
+            try? await store.wipeAccountScopedData()
+        }
+        await MediaImageCache.shared.clearAll()
+        URLCache.shared.removeAllCachedResponses()
+    }
+}
 
 #if canImport(UIKit)
 @MainActor
@@ -61,26 +73,34 @@ struct RhyviaApp: App {
     #if canImport(UIKit)
     @UIApplicationDelegateAdaptor(RhyviaAppDelegate.self) private var appDelegate
     #endif
+    @State private var authCoordinator: AuthSessionCoordinator
     @State private var pendingDeepLink: RhyviaDeepLink?
     private let environment: RhyviaEnvironment
+    private let appVersion: String
     private let pushActor: PushTokenLifecycleActor
 
     init() {
         let bundle = Bundle.main
-        let env = RhyviaEnvironment(
-            name: (bundle.object(forInfoDictionaryKey: "RhyviaEnvironmentName") as? String) ?? "dev",
-            webOrigin: (bundle.object(forInfoDictionaryKey: "RhyviaWebOrigin") as? String) ?? "https://rhyvia.app",
-            supabaseURL: (bundle.object(forInfoDictionaryKey: "RhyviaSupabaseURL") as? String) ?? "",
-            supabaseAnonKey: (bundle.object(forInfoDictionaryKey: "RhyviaSupabaseAnonKey") as? String) ?? "",
-            oauthCallbackScheme: (bundle.object(forInfoDictionaryKey: "RhyviaOAuthScheme") as? String) ?? "rhyvia",
-            supportURL: (bundle.object(forInfoDictionaryKey: "RhyviaSupportURL") as? String) ?? "",
-            supportEmail: (bundle.object(forInfoDictionaryKey: "RhyviaSupportEmail") as? String) ?? ""
+        let env = RhyviaEnvironment.fromBundle(bundle)
+        let resolvedVersion = RhyviaAppVersion.resolve(from: bundle)
+        let resolvedPushEnv = env.resolvedPushEnvironment(
+            fallback: PushTokenLifecycleActor.defaultPushEnvironment
         )
+        let authClient = SupabaseAuthClient(environment: env, appVersion: resolvedVersion)
+
         self.environment = env
-        let appVersion = (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.4.0"
-        let apnsAvailable = env.isSupabaseConfigured
+        self.appVersion = resolvedVersion
+        self._authCoordinator = State(
+            initialValue: AuthSessionCoordinator(
+                tokenStore: KeychainTokenStore(),
+                refresher: authClient,
+                cacheWiper: AppAccountCacheWiper(),
+                codeExchanger: authClient
+            )
+        )
+
         let centerClient = SystemPushNotificationCenterClient(
-            isAPNsAvailable: apnsAvailable,
+            isAPNsAvailable: env.isAPNsRegistrationAvailable,
             remoteRegistrationHandler: {
                 #if canImport(UIKit)
                 await MainActor.run {
@@ -90,10 +110,11 @@ struct RhyviaApp: App {
             }
         )
         self.pushActor = PushTokenLifecycleActor(
-            remote: NotificationAPIClient(environment: env, appVersion: appVersion),
+            remote: NotificationAPIClient(environment: env, appVersion: resolvedVersion),
             centerClient: centerClient,
             metadataStore: KeychainPushMetadataStore(),
-            appVersion: appVersion
+            appVersion: resolvedVersion,
+            pushEnvironment: resolvedPushEnv
         )
     }
 
@@ -101,7 +122,9 @@ struct RhyviaApp: App {
         WindowGroup {
             AdaptiveRootView(
                 environment: environment,
+                appVersion: appVersion,
                 pushActor: pushActor,
+                authCoordinator: authCoordinator,
                 incomingDeepLink: $pendingDeepLink
             ) { props in
                 RhyviaMapLibreView(props: props)
@@ -109,20 +132,51 @@ struct RhyviaApp: App {
             .task {
                 #if canImport(UIKit)
                 let actor = pushActor
+                let coordinator = authCoordinator
                 appDelegate.onDeviceToken = { data in
                     Task {
-                        let session = await KeychainTokenStore().readSession()
-                        _ = await actor.didReceiveAPNsDeviceToken(data, session: session)
+                        let session = await MainActor.run { coordinator.currentSession }
+                        let resolvedSession: StoredAuthSession?
+                        if let session {
+                            resolvedSession = session
+                        } else {
+                            resolvedSession = await KeychainTokenStore().readSession()
+                        }
+                        _ = await actor.didReceiveAPNsDeviceToken(data, session: resolvedSession)
                     }
                 }
                 appDelegate.onValidatedDeepLink = { link in
                     pendingDeepLink = link
                 }
                 #endif
+                await authCoordinator.restoreSession()
+                _ = await pushActor.syncSession(authCoordinator.currentSession)
+            }
+            .onChange(of: authCoordinator.state) { _, _ in
+                let activeSession = authCoordinator.currentSession
+                Task {
+                    _ = await pushActor.syncSession(activeSession)
+                }
             }
             .onOpenURL { url in
-                _ = AuthCallbackParser.parse(url)
+                handleIncomingURL(url)
             }
+        }
+    }
+
+    private func handleIncomingURL(_ url: URL) {
+        switch IncomingURLRouter.route(url) {
+        case .authCallback:
+            Task {
+                let outcome = await authCoordinator.handleIncomingCallback(url)
+                if case .authenticated(let session) = outcome {
+                    _ = await pushActor.syncSession(session)
+                }
+            }
+        case .deepLink(let link):
+            pendingDeepLink = link
+        case .ignored:
+            break
         }
     }
 }

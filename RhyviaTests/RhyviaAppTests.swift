@@ -119,4 +119,37 @@ struct RhyviaAppTests {
         host.loadViewIfNeeded()
         #expect(host.view != nil)
     }
+
+    @Test("Info.plist declares exempt encryption, photo usage, version 0.1.0, and disabled push gate")
+    func validatesCompiledInfoPlistContract() throws {
+        let bundle = Bundle.main
+        #expect((bundle.object(forInfoDictionaryKey: "ITSAppUsesNonExemptEncryption") as? Bool) == false)
+        #expect(bundle.object(forInfoDictionaryKey: "NSCameraUsageDescription") == nil)
+
+        let photoUsage = try #require(bundle.object(forInfoDictionaryKey: "NSPhotoLibraryUsageDescription") as? String)
+        let lowered = photoUsage.lowercased()
+        #expect(lowered.contains("venue"))
+        #expect(lowered.contains("avatar"))
+        #expect(!lowered.contains("video"))
+        #expect(!lowered.contains("report_media"))
+        #expect(!lowered.contains("cabinet issue"))
+
+        #expect(RhyviaAppVersion.resolve(from: bundle) == "0.1.0")
+
+        let env = RhyviaEnvironment.fromBundle(bundle)
+        #expect(!env.isAPNsRegistrationAvailable)
+        #expect(env.resolvedPushEnvironment(fallback: .production) == .sandbox)
+    }
+
+    @Test("Routes Universal Links and OAuth callbacks safely on iOS/iPadOS")
+    func routesIncomingURLsOnSimulator() throws {
+        let venueURL = try #require(URL(string: "https://rhyvia-staging.vercel.app/venues/round1-shibuya"))
+        #expect(IncomingURLRouter.route(venueURL) == .deepLink(.venueDetail(slug: "round1-shibuya")))
+
+        let oauthURL = try #require(URL(string: "rhyvia-staging://auth/callback?code=c1&state=s1"))
+        #expect(IncomingURLRouter.route(oauthURL) == .authCallback(.authorizationCode(code: "c1", state: "s1")))
+
+        let externalURL = try #require(URL(string: "https://evil.example/venues/round1-shibuya"))
+        #expect(IncomingURLRouter.route(externalURL) == .ignored)
+    }
 }

@@ -1,0 +1,188 @@
+import SwiftUI
+import RhyviaAuth
+import RhyviaCore
+import RhyviaDesignSystem
+
+extension ProfileHubView {
+    @ViewBuilder
+    var inboxToolbarActions: some View {
+        let filterButton = Button(notificationsStore.unreadOnlyFilter ? "Show All" : "Unread Only") {
+            Task {
+                await notificationsStore.loadInitial(
+                    session: currentSession(),
+                    unreadOnly: !notificationsStore.unreadOnlyFilter
+                )
+            }
+        }
+        .buttonStyle(.bordered)
+        let markReadButton = Button(notificationsStore.isMarkingAllRead ? "Marking..." : "Mark All Read") {
+            Task { _ = await notificationsStore.markAllRead(session: currentSession()) }
+        }
+        .disabled(notificationsStore.unreadCount == 0 || notificationsStore.isMarkingAllRead)
+
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                filterButton
+                markReadButton
+            }
+        } else {
+            HStack {
+                filterButton
+                Spacer()
+                markReadButton
+            }
+        }
+    }
+
+    var preferencesView: some View {
+        Form {
+            Section("Device Push Status") {
+                Text(pushStatusLabel)
+                    .font(.subheadline)
+                if pushSnapshot.shouldPromptPermission, let pushActor {
+                    Button("Enable Push Notifications") {
+                        Task {
+                            pushSnapshot = await pushActor.requestPermissionIfEligible(session: currentSession())
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+
+            if let prefErr = notificationsStore.preferencesError {
+                Section { StatusPill(label: prefErr.message, tone: .critical) }
+            }
+
+            if let prefs = notificationsStore.preferences {
+                Section("Categories") {
+                    preferenceToggle("Push Notifications", isOn: prefs.pushEnabled) { enabled in
+                        updatePrefs { $0.pushEnabled = enabled }
+                    }
+                    preferenceToggle(
+                        "Forum Replies",
+                        isOn: prefs.forumReplies,
+                        disabled: !prefs.pushEnabled
+                    ) { isEnabled in
+                        updatePrefs { $0.forumReplies = isEnabled }
+                    }
+                    preferenceToggle(
+                        "Forum Mentions",
+                        isOn: prefs.forumMentions,
+                        disabled: !prefs.pushEnabled
+                    ) { isEnabled in
+                        updatePrefs { $0.forumMentions = isEnabled }
+                    }
+                    preferenceToggle(
+                        "Venue Updates",
+                        isOn: prefs.venueUpdates,
+                        disabled: !prefs.pushEnabled
+                    ) { isEnabled in
+                        updatePrefs { $0.venueUpdates = isEnabled }
+                    }
+                    preferenceToggle(
+                        "Problem Report Updates",
+                        isOn: prefs.reportUpdates,
+                        disabled: !prefs.pushEnabled
+                    ) { isEnabled in
+                        updatePrefs { $0.reportUpdates = isEnabled }
+                    }
+                }
+                Section("Account Security") {
+                    Text("Account security notices are mandatory and always delivered in-app.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Section {
+                    Text("Sign in to manage notification preferences.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    var contributionsView: some View {
+        List {
+            if let err = contributionsStore.historyError {
+                Section { StatusPill(label: err.message, tone: .warning) }
+            }
+            Section("Problem Reports (\(contributionsStore.myProblemReports.count))") {
+                if contributionsStore.myProblemReports.isEmpty {
+                    Text("No problem reports submitted yet.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(contributionsStore.myProblemReports) { report in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(report.title).font(.subheadline.weight(.semibold))
+                            Text("\(report.category.label) · \(report.severity.label) · \(report.status.label)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            if let note = report.resolutionNote, !note.isEmpty {
+                                Text("Moderator note: \(note)").font(.caption)
+                            }
+                        }
+                    }
+                }
+            }
+            Section("Venue Change Requests (\(contributionsStore.myVenueChangeRequests.count))") {
+                if contributionsStore.myVenueChangeRequests.isEmpty {
+                    Text("No venue change requests submitted yet.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(contributionsStore.myVenueChangeRequests) { req in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(req.requestType.label).font(.subheadline.weight(.semibold))
+                            Text(req.reason).font(.caption)
+                            Text("Status: \(req.status.label)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            if let note = req.reviewNote, !note.isEmpty {
+                                Text("Review note: \(note)").font(.caption)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .refreshable {
+            await contributionsStore.loadContributionHistory(session: currentSession())
+        }
+        .task(id: currentSession()?.userID ?? "guest") {
+            if let session = currentSession() {
+                await contributionsStore.loadContributionHistory(session: session)
+            }
+        }
+    }
+
+    var pushStatusLabel: String {
+        switch pushSnapshot.permissionStatus {
+        case .granted:
+            return pushSnapshot.isRegisteredForActiveSession ? "Device push active" : "Permission granted"
+        case .denied:
+            return "Push permission denied (enable in iOS Settings)"
+        case .notDetermined:
+            return "Push notifications not yet enabled"
+        case .unavailable:
+            return "Push delivery unavailable in this build"
+        }
+    }
+
+    func preferenceToggle(
+        _ title: String,
+        isOn: Bool,
+        disabled: Bool = false,
+        onChange: @escaping (Bool) -> Void
+    ) -> some View {
+        Toggle(title, isOn: Binding(get: { isOn }, set: onChange))
+            .disabled(disabled || notificationsStore.isSavingPreferences)
+    }
+
+    func updatePrefs(_ mutate: @escaping (inout NotificationPreferences) -> Void) {
+        Task {
+            _ = await notificationsStore.updatePreferences(session: currentSession(), mutate: mutate)
+        }
+    }
+}

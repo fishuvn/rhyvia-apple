@@ -1,4 +1,5 @@
 import SwiftUI
+import RhyviaAuth
 import RhyviaCore
 import RhyviaDesignSystem
 
@@ -7,18 +8,29 @@ public struct VenueDiscoveryView<MapCanvas: View>: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable private var store: VenueDiscoveryStore
     private let games: [Game]
+    private let contributionsStore: VenueContributionsStore?
+    private let mediaUploadStore: MediaUploadStore?
+    private let currentSession: () -> StoredAuthSession?
     private let mapCanvas: (VenueMapCanvasProps) -> MapCanvas
     @State private var showPadSidebar = true
 
     public init(
         store: VenueDiscoveryStore,
         games: [Game],
+        contributionsStore: VenueContributionsStore? = nil,
+        mediaUploadStore: MediaUploadStore? = nil,
+        currentSession: @escaping () -> StoredAuthSession? = { nil },
         @ViewBuilder mapCanvas: @escaping (VenueMapCanvasProps) -> MapCanvas
     ) {
         self.store = store
         self.games = games
+        self.contributionsStore = contributionsStore
+        self.mediaUploadStore = mediaUploadStore
+        self.currentSession = currentSession
         self.mapCanvas = mapCanvas
     }
 
@@ -55,26 +67,45 @@ public struct VenueDiscoveryView<MapCanvas: View>: View {
             }
         }
         .sheet(item: $store.detailPresentation) { presentation in
-            VenueDetailSheetView(presentation: presentation, store: store)
+            VenueDetailSheetView(
+                presentation: presentation,
+                store: store,
+                contributionsStore: contributionsStore,
+                mediaUploadStore: mediaUploadStore,
+                session: currentSession()
+            )
         }
     }
 
     private var topHeaderBar: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Arcade Map")
-                    .font(.title3.bold())
-                Text(summaryLine)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    headerTitleBlock
+                    topHeaderActions
+                }
+            } else {
+                HStack(spacing: 8) {
+                    headerTitleBlock
+                    Spacer()
+                    topHeaderActions
+                }
             }
-            .accessibilityElement(children: .combine)
-            Spacer()
-            topHeaderActions
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.bar)
+    }
+
+    private var headerTitleBlock: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Arcade Map")
+                .font(.title3.bold())
+            Text(summaryLine)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var summaryLine: String {
@@ -114,7 +145,9 @@ public struct VenueDiscoveryView<MapCanvas: View>: View {
 
             if isRegularLayout {
                 Button {
-                    showPadSidebar.toggle()
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                        showPadSidebar.toggle()
+                    }
                 } label: {
                     Label(showPadSidebar ? "Hide List" : "Show List", systemImage: "sidebar.left")
                         .font(.caption.weight(.semibold))
@@ -124,7 +157,9 @@ public struct VenueDiscoveryView<MapCanvas: View>: View {
             } else {
                 let isMap = store.viewMode == .map
                 Button {
-                    store.viewMode = isMap ? .list : .map
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                        store.viewMode = isMap ? .list : .map
+                    }
                 } label: {
                     Label(isMap ? "List" : "Map", systemImage: isMap ? "list.bullet" : "map")
                         .font(.caption.weight(.semibold))

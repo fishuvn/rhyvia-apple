@@ -16,16 +16,22 @@ public enum ProfileHubSection: String, CaseIterable, Identifiable, Sendable {
 }
 
 public struct ProfileHubView: View {
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedSection: ProfileHubSection = .inbox
-    @State private var pushSnapshot: PushLifecycleSnapshot = PushLifecycleSnapshot()
-    private let notificationsStore: NotificationsStore
-    private let contributionsStore: VenueContributionsStore
+    @State var pushSnapshot: PushLifecycleSnapshot = PushLifecycleSnapshot()
+    let notificationsStore: NotificationsStore
+    let contributionsStore: VenueContributionsStore
     private let profileStore: ProfileAndAccountStore?
     private let moderationStore: ModerationStore?
-    private let pushActor: PushTokenLifecycleActor?
+    private let avatarUploadStore: MediaUploadStore?
+    let pushActor: PushTokenLifecycleActor?
     private let environment: RhyviaEnvironment?
     private let appVersion: String
-    private let currentSession: () -> StoredAuthSession?
+    private let requestedSection: Binding<ProfileHubSection?>
+    private let authErrorMessage: String?
+    private let onDismissAuthError: (() -> Void)?
+    let currentSession: () -> StoredAuthSession?
     private let onOpenDeepLink: (RhyviaDeepLink) -> Void
 
     public init(
@@ -33,9 +39,13 @@ public struct ProfileHubView: View {
         contributionsStore: VenueContributionsStore,
         profileStore: ProfileAndAccountStore? = nil,
         moderationStore: ModerationStore? = nil,
+        avatarUploadStore: MediaUploadStore? = nil,
         pushActor: PushTokenLifecycleActor? = nil,
         environment: RhyviaEnvironment? = nil,
-        appVersion: String = "0.1.0",
+        appVersion: String = RhyviaAppVersion.fallbackMarketingVersion,
+        requestedSection: Binding<ProfileHubSection?> = .constant(nil),
+        authErrorMessage: String? = nil,
+        onDismissAuthError: (() -> Void)? = nil,
         currentSession: @escaping () -> StoredAuthSession? = { nil },
         onOpenDeepLink: @escaping (RhyviaDeepLink) -> Void = { _ in }
     ) {
@@ -43,28 +53,26 @@ public struct ProfileHubView: View {
         self.contributionsStore = contributionsStore
         self.profileStore = profileStore
         self.moderationStore = moderationStore
+        self.avatarUploadStore = avatarUploadStore
         self.pushActor = pushActor
         self.environment = environment
         self.appVersion = appVersion
+        self.requestedSection = requestedSection
+        self.authErrorMessage = authErrorMessage
+        self.onDismissAuthError = onDismissAuthError
         self.currentSession = currentSession
         self.onOpenDeepLink = onOpenDeepLink
     }
 
     public var body: some View {
         VStack(spacing: 12) {
+            if let authErrorMessage, !authErrorMessage.isEmpty {
+                authErrorBanner(authErrorMessage)
+            }
             if let banner = moderationStore?.accountSafety.restrictionBanner {
                 StatusPill(label: banner, tone: .critical).padding(.horizontal, 16)
             }
-            Picker("Section", selection: $selectedSection) {
-                ForEach(visibleSections) { section in
-                    let label = section == .inbox && notificationsStore.unreadCount > 0
-                        ? "\(section.rawValue) (\(notificationsStore.unreadCount))"
-                        : section.rawValue
-                    Text(label).tag(section)
-                }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
+            sectionPicker
 
             Group {
                 switch selectedSection {
@@ -72,7 +80,11 @@ public struct ProfileHubView: View {
                     inboxView
                 case .account:
                     if let profileStore {
-                        ProfileManagementView(store: profileStore, currentSession: currentSession)
+                        ProfileManagementView(
+                            store: profileStore,
+                            avatarUploadStore: avatarUploadStore,
+                            currentSession: currentSession
+                        )
                     } else {
                         Text("Profile unavailable.").foregroundStyle(.secondary)
                     }
@@ -94,9 +106,14 @@ public struct ProfileHubView: View {
                     }
                 }
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: selectedSection)
         }
         .navigationTitle("Inbox & Profile")
-        .task {
+        .onChange(of: requestedSection.wrappedValue) { _, newValue in
+            applyRequestedSection(newValue)
+        }
+        .task(id: currentSession()?.userID ?? "guest") {
+            applyRequestedSection(requestedSection.wrappedValue)
             if let pushActor {
                 pushSnapshot = await pushActor.refreshPermissionStatus()
             }
@@ -108,6 +125,46 @@ public struct ProfileHubView: View {
         }
     }
 
+    @ViewBuilder
+    private var sectionPicker: some View {
+        let picker = Picker("Section", selection: $selectedSection) {
+            ForEach(visibleSections) { section in
+                let label = section == .inbox && notificationsStore.unreadCount > 0
+                    ? "\(section.rawValue) (\(notificationsStore.unreadCount))"
+                    : section.rawValue
+                Text(label).tag(section)
+            }
+        }
+        if dynamicTypeSize.isAccessibilitySize {
+            picker
+                .pickerStyle(.menu)
+                .padding(.horizontal, 16)
+        } else {
+            picker
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+        }
+    }
+
+    private func authErrorBanner(_ message: String) -> some View {
+        HStack(spacing: 8) {
+            StatusPill(label: message, tone: .critical)
+            if let onDismissAuthError {
+                Button("Dismiss", action: onDismissAuthError)
+                    .font(.caption.weight(.semibold))
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func applyRequestedSection(_ section: ProfileHubSection?) {
+        guard let section else { return }
+        if visibleSections.contains(section) {
+            selectedSection = section
+        }
+        requestedSection.wrappedValue = nil
+    }
+
     private var visibleSections: [ProfileHubSection] {
         let canModerate = moderationStore?.accountSafety.canAccessModeration == true
         return ProfileHubSection.allCases.filter { $0 != .moderation || canModerate }
@@ -116,22 +173,7 @@ public struct ProfileHubView: View {
     private var inboxView: some View {
         List {
             Section {
-                HStack {
-                    Button(notificationsStore.unreadOnlyFilter ? "Show All" : "Unread Only") {
-                        Task {
-                            await notificationsStore.loadInitial(
-                                session: currentSession(),
-                                unreadOnly: !notificationsStore.unreadOnlyFilter
-                            )
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    Spacer()
-                    Button(notificationsStore.isMarkingAllRead ? "Marking..." : "Mark All Read") {
-                        Task { _ = await notificationsStore.markAllRead(session: currentSession()) }
-                    }
-                    .disabled(notificationsStore.unreadCount == 0 || notificationsStore.isMarkingAllRead)
-                }
+                inboxToolbarActions
             }
 
             if let stale = notificationsStore.staleBanner {
@@ -210,159 +252,5 @@ public struct ProfileHubView: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 4)
-    }
-}
-
-private extension ProfileHubView {
-    var preferencesView: some View {
-        Form {
-            Section("Device Push Status") {
-                Text(pushStatusLabel)
-                    .font(.subheadline)
-                if pushSnapshot.shouldPromptPermission, let pushActor {
-                    Button("Enable Push Notifications") {
-                        Task {
-                            pushSnapshot = await pushActor.requestPermissionIfEligible(session: currentSession())
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-            }
-
-            if let prefErr = notificationsStore.preferencesError {
-                Section { StatusPill(label: prefErr.message, tone: .critical) }
-            }
-
-            if let prefs = notificationsStore.preferences {
-                Section("Categories") {
-                    preferenceToggle("Push Notifications", isOn: prefs.pushEnabled) { enabled in
-                        updatePrefs { $0.pushEnabled = enabled }
-                    }
-                    preferenceToggle(
-                        "Forum Replies",
-                        isOn: prefs.forumReplies,
-                        disabled: !prefs.pushEnabled
-                    ) { isEnabled in
-                        updatePrefs { $0.forumReplies = isEnabled }
-                    }
-                    preferenceToggle(
-                        "Forum Mentions",
-                        isOn: prefs.forumMentions,
-                        disabled: !prefs.pushEnabled
-                    ) { isEnabled in
-                        updatePrefs { $0.forumMentions = isEnabled }
-                    }
-                    preferenceToggle(
-                        "Venue Updates",
-                        isOn: prefs.venueUpdates,
-                        disabled: !prefs.pushEnabled
-                    ) { isEnabled in
-                        updatePrefs { $0.venueUpdates = isEnabled }
-                    }
-                    preferenceToggle(
-                        "Problem Report Updates",
-                        isOn: prefs.reportUpdates,
-                        disabled: !prefs.pushEnabled
-                    ) { isEnabled in
-                        updatePrefs { $0.reportUpdates = isEnabled }
-                    }
-                }
-                Section("Account Security") {
-                    Text("Account security notices are mandatory and always delivered in-app.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            } else {
-                Section {
-                    Text("Sign in to manage notification preferences.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
-    var contributionsView: some View {
-        List {
-            if let err = contributionsStore.historyError {
-                Section { StatusPill(label: err.message, tone: .warning) }
-            }
-            Section("Problem Reports (\(contributionsStore.myProblemReports.count))") {
-                if contributionsStore.myProblemReports.isEmpty {
-                    Text("No problem reports submitted yet.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(contributionsStore.myProblemReports) { report in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(report.title).font(.subheadline.weight(.semibold))
-                            Text("\(report.category.label) · \(report.severity.label) · \(report.status.label)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if let note = report.resolutionNote, !note.isEmpty {
-                                Text("Moderator note: \(note)").font(.caption)
-                            }
-                        }
-                    }
-                }
-            }
-            Section("Venue Change Requests (\(contributionsStore.myVenueChangeRequests.count))") {
-                if contributionsStore.myVenueChangeRequests.isEmpty {
-                    Text("No venue change requests submitted yet.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(contributionsStore.myVenueChangeRequests) { req in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(req.requestType.label).font(.subheadline.weight(.semibold))
-                            Text(req.reason).font(.caption)
-                            Text("Status: \(req.status.label)")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            if let note = req.reviewNote, !note.isEmpty {
-                                Text("Review note: \(note)").font(.caption)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .refreshable {
-            await contributionsStore.loadContributionHistory(session: currentSession())
-        }
-        .task {
-            if let session = currentSession() {
-                await contributionsStore.loadContributionHistory(session: session)
-            }
-        }
-    }
-
-    var pushStatusLabel: String {
-        switch pushSnapshot.permissionStatus {
-        case .granted:
-            return pushSnapshot.isRegisteredForActiveSession ? "Device push active" : "Permission granted"
-        case .denied:
-            return "Push permission denied (enable in iOS Settings)"
-        case .notDetermined:
-            return "Push notifications not yet enabled"
-        case .unavailable:
-            return "Push delivery unavailable in this build"
-        }
-    }
-
-    func preferenceToggle(
-        _ title: String,
-        isOn: Bool,
-        disabled: Bool = false,
-        onChange: @escaping (Bool) -> Void
-    ) -> some View {
-        Toggle(title, isOn: Binding(get: { isOn }, set: onChange))
-            .disabled(disabled || notificationsStore.isSavingPreferences)
-    }
-
-    func updatePrefs(_ mutate: @escaping (inout NotificationPreferences) -> Void) {
-        Task {
-            _ = await notificationsStore.updatePreferences(session: currentSession(), mutate: mutate)
-        }
     }
 }

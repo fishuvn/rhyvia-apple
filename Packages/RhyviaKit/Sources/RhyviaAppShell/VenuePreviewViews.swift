@@ -71,42 +71,6 @@ public struct CabinetCountBadgeView: View {
     }
 }
 
-public struct VenueFreshnessRowsView: View {
-    private let verifiedAt: String?
-    private let inventoryConfirmedAt: String?
-
-    public init(verifiedAt: String?, inventoryConfirmedAt: String?) {
-        self.verifiedAt = verifiedAt
-        self.inventoryConfirmedAt = inventoryConfirmedAt
-    }
-
-    public var body: some View {
-        let verifiedText = VenueDiscoveryGeometry.formatFreshnessTimestamp(verifiedAt)
-        let confirmedText = VenueDiscoveryGeometry.formatFreshnessTimestamp(inventoryConfirmedAt)
-        VStack(spacing: 4) {
-            HStack {
-                Text("Moderator verified")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(verifiedText ?? "Not yet verified")
-                    .font(.caption.monospacedDigit().weight(.medium))
-            }
-            .accessibilityElement(children: .combine)
-
-            HStack {
-                Text("Inventory confirmed")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(confirmedText ?? "Unconfirmed")
-                    .font(.caption.monospacedDigit().weight(.medium))
-            }
-            .accessibilityElement(children: .combine)
-        }
-    }
-}
-
 public struct VenuePreviewCard: View {
     private let venue: VenueSummary
     private let store: VenueDiscoveryStore

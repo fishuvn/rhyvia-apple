@@ -5,7 +5,7 @@
     <key>com.apple.developer.associated-domains</key>
     <array>
         <string>applinks:rhyvia.app</string>
-        <string>applinks:staging.rhyvia.app</string>
+        <string>applinks:rhyvia-staging.vercel.app</string>
         <string>webcredentials:rhyvia.app</string>
     </array>
 </dict>
