@@ -222,6 +222,9 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
                 profileStore: profileStore,
                 moderationStore: moderationStore,
                 pushActor: pushActor,
+                environment: environment,
+                appVersion: (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+                    ?? "0.1.0",
                 currentSession: currentSession,
                 onOpenDeepLink: handleDeepLink
             )

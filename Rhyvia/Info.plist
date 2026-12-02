@@ -45,6 +45,10 @@
     <string>$(RHYVIA_SUPABASE_ANON_KEY)</string>
     <key>RhyviaOAuthScheme</key>
     <string>$(RHYVIA_OAUTH_SCHEME)</string>
+    <key>RhyviaSupportURL</key>
+    <string>$(RHYVIA_SUPPORT_URL)</string>
+    <key>RhyviaSupportEmail</key>
+    <string>$(RHYVIA_SUPPORT_EMAIL)</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>RHYVIA uses your location while the app is open to find nearby rhythm-game arcades. Location is optional and never stored on our servers.</string>
     <key>NSCameraUsageDescription</key>

@@ -7,23 +7,70 @@ public struct RhyviaEnvironment: Equatable, Sendable {
     public let supabaseURL: String
     public let supabaseAnonKey: String
     public let oauthCallbackScheme: String
+    public let supportURL: String
+    public let supportEmail: String
 
     public init(
         name: String,
         webOrigin: String,
         supabaseURL: String,
         supabaseAnonKey: String,
-        oauthCallbackScheme: String
+        oauthCallbackScheme: String,
+        supportURL: String = "",
+        supportEmail: String = ""
     ) {
         self.name = name
         self.webOrigin = webOrigin
         self.supabaseURL = supabaseURL
         self.supabaseAnonKey = supabaseAnonKey
         self.oauthCallbackScheme = oauthCallbackScheme
+        self.supportURL = supportURL
+        self.supportEmail = supportEmail
     }
 
     public var isSupabaseConfigured: Bool {
         supabaseURL.hasPrefix("https://") && !supabaseAnonKey.isEmpty
+    }
+
+    private var normalizedWebOrigin: String {
+        webOrigin.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    }
+
+    public var privacyPolicyURL: URL? {
+        URL(string: "\(normalizedWebOrigin)/privacy")
+    }
+
+    public var termsOfServiceURL: URL? {
+        URL(string: "\(normalizedWebOrigin)/terms")
+    }
+
+    public var accountDeletionURL: URL? {
+        URL(string: "\(normalizedWebOrigin)/account/delete")
+    }
+
+    public var validatedSupportURL: URL? {
+        let clean = supportURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.hasPrefix("https://"), !Self.containsPlaceholder(clean) else { return nil }
+        return URL(string: clean)
+    }
+
+    public var validatedSupportEmail: String? {
+        let clean = supportEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean.contains("@"), clean.contains("."), !clean.contains(" "),
+              !Self.containsPlaceholder(clean) else {
+            return nil
+        }
+        return clean
+    }
+
+    public var hasConfiguredSupport: Bool {
+        validatedSupportURL != nil || validatedSupportEmail != nil
+    }
+
+    private static func containsPlaceholder(_ value: String) -> Bool {
+        let lower = value.lowercased()
+        let blocked = ["example.com", "example.org", "example.net", ".invalid", "placeholder", "replace_with"]
+        return blocked.contains { lower.contains($0) }
     }
 
     public var metaEndpointURL: URL? {

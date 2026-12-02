@@ -72,7 +72,9 @@ struct RhyviaApp: App {
             webOrigin: (bundle.object(forInfoDictionaryKey: "RhyviaWebOrigin") as? String) ?? "https://rhyvia.app",
             supabaseURL: (bundle.object(forInfoDictionaryKey: "RhyviaSupabaseURL") as? String) ?? "",
             supabaseAnonKey: (bundle.object(forInfoDictionaryKey: "RhyviaSupabaseAnonKey") as? String) ?? "",
-            oauthCallbackScheme: (bundle.object(forInfoDictionaryKey: "RhyviaOAuthScheme") as? String) ?? "rhyvia"
+            oauthCallbackScheme: (bundle.object(forInfoDictionaryKey: "RhyviaOAuthScheme") as? String) ?? "rhyvia",
+            supportURL: (bundle.object(forInfoDictionaryKey: "RhyviaSupportURL") as? String) ?? "",
+            supportEmail: (bundle.object(forInfoDictionaryKey: "RhyviaSupportEmail") as? String) ?? ""
         )
         self.environment = env
         let appVersion = (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.4.0"

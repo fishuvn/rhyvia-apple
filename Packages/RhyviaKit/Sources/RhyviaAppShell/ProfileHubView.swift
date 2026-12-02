@@ -2,6 +2,7 @@ import SwiftUI
 import RhyviaAuth
 import RhyviaCore
 import RhyviaDesignSystem
+import RhyviaNetworking
 
 public enum ProfileHubSection: String, CaseIterable, Identifiable, Sendable {
     case inbox = "Inbox"
@@ -9,6 +10,7 @@ public enum ProfileHubSection: String, CaseIterable, Identifiable, Sendable {
     case preferences = "Preferences"
     case contributions = "Contributions"
     case moderation = "Moderation"
+    case about = "About"
 
     public var id: String { rawValue }
 }
@@ -21,6 +23,8 @@ public struct ProfileHubView: View {
     private let profileStore: ProfileAndAccountStore?
     private let moderationStore: ModerationStore?
     private let pushActor: PushTokenLifecycleActor?
+    private let environment: RhyviaEnvironment?
+    private let appVersion: String
     private let currentSession: () -> StoredAuthSession?
     private let onOpenDeepLink: (RhyviaDeepLink) -> Void
 
@@ -30,6 +34,8 @@ public struct ProfileHubView: View {
         profileStore: ProfileAndAccountStore? = nil,
         moderationStore: ModerationStore? = nil,
         pushActor: PushTokenLifecycleActor? = nil,
+        environment: RhyviaEnvironment? = nil,
+        appVersion: String = "0.1.0",
         currentSession: @escaping () -> StoredAuthSession? = { nil },
         onOpenDeepLink: @escaping (RhyviaDeepLink) -> Void = { _ in }
     ) {
@@ -38,6 +44,8 @@ public struct ProfileHubView: View {
         self.profileStore = profileStore
         self.moderationStore = moderationStore
         self.pushActor = pushActor
+        self.environment = environment
+        self.appVersion = appVersion
         self.currentSession = currentSession
         self.onOpenDeepLink = onOpenDeepLink
     }
@@ -77,6 +85,12 @@ public struct ProfileHubView: View {
                         ModerationConsoleView(store: moderationStore, currentSession: currentSession)
                     } else {
                         Text("Moderation unavailable.").foregroundStyle(.secondary)
+                    }
+                case .about:
+                    if let environment {
+                        AboutAndLegalView(environment: environment, appVersion: appVersion)
+                    } else {
+                        Text("About & Legal unavailable.").foregroundStyle(.secondary)
                     }
                 }
             }
