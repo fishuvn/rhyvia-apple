@@ -109,10 +109,11 @@ public struct VenueDetailSheetView: View {
                         purpose: .venuePhoto,
                         entityID: venue.id,
                         defaultPhotoType: "cabinet",
-                        currentSession: { session }
-                    ) { _ in
-                        store.openVenueDetail(slug: venue.slug, forceRefresh: true)
-                    }
+                        currentSession: { session },
+                        onCompleted: { _ in
+                            store.openVenueDetail(slug: venue.slug, forceRefresh: true)
+                        }
+                    )
                 }
                 if let contributionsStore {
                     contributionActionsRow(venueID: venue.id, store: contributionsStore)

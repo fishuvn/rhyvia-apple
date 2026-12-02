@@ -96,50 +96,33 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
 
         let sharedStore = AdaptiveRootDependencies.makeSharedCacheStore()
         let overrides = AdaptiveRootRemoteOverrides(
-            catalogRepository: catalogRepository,
-            venueRepository: venueRepository,
-            notificationRemote: notificationRemote,
-            contributionRemote: contributionRemote,
-            forumRemote: forumRemote,
-            profileRemote: profileRemote,
-            accountRemote: accountRemote,
-            moderationRemote: moderationRemote,
-            mediaRemote: mediaRemote
+            catalogRepository: catalogRepository, venueRepository: venueRepository,
+            notificationRemote: notificationRemote, contributionRemote: contributionRemote,
+            forumRemote: forumRemote, profileRemote: profileRemote,
+            accountRemote: accountRemote, moderationRemote: moderationRemote, mediaRemote: mediaRemote
         )
         let repos = AdaptiveRootDependencies.resolve(
-            environment: environment,
-            appVersion: appVersion,
-            sharedStore: sharedStore,
-            overrides: overrides
+            environment: environment, appVersion: appVersion, sharedStore: sharedStore, overrides: overrides
         )
         let venueUpload = MediaUploadStore(remote: repos.media, preparer: NativeImagePreparer())
         let avatarUpload = MediaUploadStore(remote: repos.media, preparer: NativeImagePreparer())
+        let provider = locationProvider ?? CoreLocationOneShotProvider()
 
         _navigationState = State(initialValue: navigationState ?? RootNavigationState())
         _catalogStore = State(initialValue: CatalogFeatureStore(repository: repos.catalog))
-        _venueStore = State(
-            initialValue: VenueDiscoveryStore(
-                repository: repos.venue,
-                locationProvider: locationProvider ?? CoreLocationOneShotProvider()
-            )
-        )
+        _venueStore = State(initialValue: VenueDiscoveryStore(repository: repos.venue, locationProvider: provider))
         _notificationsStore = State(initialValue: NotificationsStore(remote: repos.notification))
         _contributionsStore = State(initialValue: VenueContributionsStore(remote: repos.contribution))
         _forumStore = State(initialValue: ForumStore(remote: repos.forum, cache: sharedStore))
         _venuePhotoUploadStore = State(initialValue: venueUpload)
         _avatarUploadStore = State(initialValue: avatarUpload)
-        _profileStore = State(
-            initialValue: Self.makeProfileStore(
-                deps: repos,
-                cache: sharedStore,
-                pushActor: pushActor,
-                authCoordinator: authCoordinator,
-                onAccountMediaReset: {
-                    venueUpload.resetForAccountSwitch()
-                    avatarUpload.resetForAccountSwitch()
-                }
-            )
-        )
+        _profileStore = State(initialValue: Self.makeProfileStore(
+            deps: repos, cache: sharedStore, pushActor: pushActor, authCoordinator: authCoordinator,
+            onAccountMediaReset: {
+                venueUpload.resetForAccountSwitch()
+                avatarUpload.resetForAccountSwitch()
+            }
+        ))
         _moderationStore = State(
             initialValue: ModerationStore(moderationRemote: repos.moderation, profileRemote: repos.profile)
         )
