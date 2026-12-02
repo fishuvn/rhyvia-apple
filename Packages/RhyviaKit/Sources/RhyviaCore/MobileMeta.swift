@@ -106,6 +106,23 @@ public enum VersionGateEvaluator {
     }
 }
 
+public enum RhyviaAppVersion {
+    public static let fallbackMarketingVersion = "0.1.0"
+
+    public static func resolve(from bundle: Bundle = .main) -> String {
+        resolve(infoDictionaryValue: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+    }
+
+    public static func resolve(infoDictionaryValue: String?) -> String {
+        guard let raw = infoDictionaryValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty,
+              !raw.hasPrefix("$(") else {
+            return fallbackMarketingVersion
+        }
+        return raw
+    }
+}
+
 public enum CanonicalErrorCode: String, Codable, Equatable, Sendable {
     case unauthenticated = "UNAUTHENTICATED"
     case suspended = "SUSPENDED"

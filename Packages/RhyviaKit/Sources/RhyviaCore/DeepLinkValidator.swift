@@ -13,6 +13,44 @@ public enum RhyviaDeepLink: Equatable, Sendable {
 public enum DeepLinkValidator {
     private static let maxPathLength = 256
     private static let allowedProfileTabs: Set<String> = ["contributions", "security", "notifications"]
+    public static let allowedUniversalLinkHosts: Set<String> = [
+        "rhyvia.app",
+        "www.rhyvia.app",
+        "staging.rhyvia.app",
+        "rhyvia-staging.vercel.app"
+    ]
+
+    /// Validates an incoming HTTPS Universal Link URL for canonical RHYVIA hosts and routes
+    /// its path/query through the strict allowlist parser. Rejects external, cleartext, or
+    /// malformed URLs.
+    public static func parse(url: URL) -> RhyviaDeepLink? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https",
+              let host = components.host?.lowercased(),
+              allowedUniversalLinkHosts.contains(host),
+              components.user == nil,
+              components.password == nil,
+              components.port == nil else {
+            return nil
+        }
+        let encodedPath = components.percentEncodedPath
+        let loweredPath = encodedPath.lowercased()
+        guard !encodedPath.isEmpty,
+              !encodedPath.contains(".."),
+              !encodedPath.contains("//"),
+              !loweredPath.contains("%2e"),
+              !loweredPath.contains("%2f") else {
+            return nil
+        }
+        var rawPath = encodedPath
+        if rawPath.count > 1, rawPath.hasSuffix("/") {
+            rawPath.removeLast()
+        }
+        if let query = components.percentEncodedQuery, !query.isEmpty {
+            rawPath += "?\(query)"
+        }
+        return parse(rawPath)
+    }
 
     public static func parse(_ rawPath: String?) -> RhyviaDeepLink? {
         guard let clean = rawPath?.trimmingCharacters(in: .whitespacesAndNewlines),

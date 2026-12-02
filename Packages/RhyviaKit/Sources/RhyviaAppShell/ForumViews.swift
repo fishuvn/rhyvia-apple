@@ -187,6 +187,8 @@ public struct ForumDiscoveryView: View {
 }
 
 private struct ForumThreadDetailView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable var store: ForumStore
     let moderationStore: ModerationStore?
     let detail: ForumThreadDetailState
@@ -272,7 +274,11 @@ private struct ForumThreadDetailView: View {
                 }
                 .onChange(of: detail.highlightedPostID) { _, newTarget in
                     if let newTarget {
-                        withAnimation { proxy.scrollTo(newTarget, anchor: .center) }
+                        if reduceMotion {
+                            proxy.scrollTo(newTarget, anchor: .center)
+                        } else {
+                            withAnimation { proxy.scrollTo(newTarget, anchor: .center) }
+                        }
                     }
                 }
             }
@@ -298,84 +304,39 @@ private struct ForumThreadDetailView: View {
                 if thread.isLocked || thread.isHidden || moderationStore?.accountSafety.isBanned == true {
                     StatusPill(label: "Replies are disabled for this thread or account", tone: .warning)
                 } else {
-                    HStack(spacing: 8) {
-                        TextField(
-                            "Write a reply...",
-                            text: Binding(
-                                get: { store.replyDraft?.body ?? "" },
-                                set: { store.replyDraft?.body = $0 }
-                            )
-                        )
-                        .textFieldStyle(.roundedBorder)
-                        let replyBody = (store.replyDraft?.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                        Button("Reply") {
-                            Task { _ = await store.submitReply(session: currentSession()) }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(replyBody.isEmpty)
-                    }
+                    replyInputRow
                 }
             }
             .padding(12)
         }
     }
-}
 
-private struct NewForumThreadSheet: View {
-    @Bindable var store: ForumStore
-    let currentSession: () -> StoredAuthSession?
-    let onDismiss: () -> Void
+    @ViewBuilder
+    private var replyInputRow: some View {
+        let replyBody = (store.replyDraft?.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let field = TextField(
+            "Write a reply...",
+            text: Binding(
+                get: { store.replyDraft?.body ?? "" },
+                set: { store.replyDraft?.body = $0 }
+            )
+        )
+        .textFieldStyle(.roundedBorder)
+        let button = Button("Reply") {
+            Task { _ = await store.submitReply(session: currentSession()) }
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(replyBody.isEmpty)
 
-    var body: some View {
-        NavigationStack {
-            Form {
-                if let draft = store.threadDraft {
-                    Section("Category") {
-                        Picker(
-                            "Category",
-                            selection: Binding(
-                                get: { draft.categoryID },
-                                set: { store.threadDraft?.categoryID = $0 }
-                            )
-                        ) {
-                            ForEach(store.categories) { cat in
-                                Text(cat.name).tag(cat.id)
-                            }
-                        }
-                    }
-                    Section("Thread") {
-                        TextField(
-                            "Title (3-180 chars)",
-                            text: Binding(
-                                get: { draft.title },
-                                set: { store.threadDraft?.title = $0 }
-                            )
-                        )
-                        TextEditor(
-                            text: Binding(
-                                get: { draft.body },
-                                set: { store.threadDraft?.body = $0 }
-                            )
-                        )
-                        .frame(minHeight: 120)
-                    }
-                }
-                if case .failed(let err) = store.threadWriteState {
-                    Section { StatusPill(label: err.message, tone: .critical) }
-                } else if case .succeeded(_, let dup) = store.threadWriteState {
-                    Section {
-                        StatusPill(label: dup ? "Thread already published" : "Thread published", tone: .healthy)
-                    }
-                }
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                field
+                button
             }
-            .navigationTitle("New Discussion")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close", action: onDismiss) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Publish") {
-                        Task { _ = await store.submitThread(session: currentSession()) }
-                    }
-                }
+        } else {
+            HStack(spacing: 8) {
+                field
+                button
             }
         }
     }

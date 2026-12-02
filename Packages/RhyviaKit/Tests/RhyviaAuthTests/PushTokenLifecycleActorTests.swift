@@ -177,4 +177,33 @@ struct PushTokenLifecycleActorTests {
         #expect(snap.permissionStatus == .unavailable)
         #expect(snap.shouldPromptPermission == false)
     }
+
+    @Test("Explicit Info.plist sandbox environment overrides Release production fallback for Staging builds")
+    func stagingSandboxEnvironmentOverride() async {
+        let resolved = PushTokenLifecycleActor.resolvePushEnvironment(
+            configuredValue: "sandbox",
+            fallback: .production
+        )
+        #expect(resolved == .sandbox)
+        #expect(resolved.appleEntitlementValue == "development")
+
+        let remote = FakePushRemote()
+        let center = FakePushCenter(isAPNsAvailable: true, status: .granted)
+        let actor = PushTokenLifecycleActor(
+            remote: remote,
+            centerClient: center,
+            metadataStore: InMemoryPushMetadataStore(),
+            appVersion: "0.1.0",
+            pushEnvironment: resolved,
+            clock: { 1_000_000 }
+        )
+        #expect(await actor.configuredEnvironment == .sandbox)
+
+        let rawToken = Data(repeating: 0xEF, count: 32)
+        _ = await actor.didReceiveAPNsDeviceToken(rawToken, session: userA)
+        let registered = await remote.registered
+        #expect(registered.count == 1)
+        #expect(registered.first?.1.environment == .sandbox)
+        #expect(registered.first?.1.appVersion == "0.1.0")
+    }
 }

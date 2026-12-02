@@ -44,12 +44,11 @@ public enum TopLevelDestination: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// Adaptive iPhone (`TabView`) and iPad (`NavigationSplitView`) root shell.
-/// M2 wires Games Directory and Song & Chart DB; M3 wires Cabinet-Aware Venue Discovery; M5–M6 remain placeholders.
 public struct AdaptiveRootView<MapCanvas: View>: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
-    @State private var selectedDestination: TopLevelDestination = .map
+    @State private var navigationState: RootNavigationState
     @State private var catalogStore: CatalogFeatureStore
     @State private var venueStore: VenueDiscoveryStore
     @State private var notificationsStore: NotificationsStore
@@ -57,14 +56,19 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
     @State private var forumStore: ForumStore
     @State private var profileStore: ProfileAndAccountStore
     @State private var moderationStore: ModerationStore
+    @State private var venuePhotoUploadStore: MediaUploadStore
+    @State private var avatarUploadStore: MediaUploadStore
     private let environment: RhyviaEnvironment
+    private let appVersion: String
     private let pushActor: PushTokenLifecycleActor?
-    private let currentSession: () -> StoredAuthSession?
+    private let authCoordinator: AuthSessionCoordinator?
+    private let currentSessionOverride: () -> StoredAuthSession?
     private let incomingDeepLink: Binding<RhyviaDeepLink?>
     private let mapCanvas: (VenueMapCanvasProps) -> MapCanvas
 
     public init(
         environment: RhyviaEnvironment,
+        appVersion: String = RhyviaAppVersion.resolve(),
         catalogRepository: (any CatalogRepositoryProtocol)? = nil,
         venueRepository: (any VenueRepositoryProtocol)? = nil,
         locationProvider: (any OneShotLocationProviding)? = nil,
@@ -74,58 +78,78 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
         profileRemote: (any ProfileRemoteDataSource)? = nil,
         accountRemote: (any AccountLifecycleRemoteDataSource)? = nil,
         moderationRemote: (any ModerationRemoteDataSource)? = nil,
+        mediaRemote: (any MediaRemoteDataSource)? = nil,
         pushActor: PushTokenLifecycleActor? = nil,
+        authCoordinator: AuthSessionCoordinator? = nil,
+        navigationState: RootNavigationState? = nil,
         incomingDeepLink: Binding<RhyviaDeepLink?> = .constant(nil),
         currentSession: @escaping () -> StoredAuthSession? = { nil },
         @ViewBuilder mapCanvas: @escaping (VenueMapCanvasProps) -> MapCanvas
     ) {
         self.environment = environment
+        self.appVersion = appVersion
         self.pushActor = pushActor
+        self.authCoordinator = authCoordinator
         self.incomingDeepLink = incomingDeepLink
-        self.currentSession = currentSession
+        self.currentSessionOverride = currentSession
         self.mapCanvas = mapCanvas
 
-        let sharedStore = Self.makeSharedCacheStore()
-        let appVersion = "0.6.0"
-        let resolvedCatalogRepo: any CatalogRepositoryProtocol = catalogRepository ?? DefaultCatalogRepository(
-            remote: CatalogAPIClient(environment: environment, appVersion: appVersion),
-            cache: sharedStore ?? EphemeralCatalogCache(),
-            environment: environment
+        let sharedStore = AdaptiveRootDependencies.makeSharedCacheStore()
+        let overrides = AdaptiveRootRemoteOverrides(
+            catalogRepository: catalogRepository,
+            venueRepository: venueRepository,
+            notificationRemote: notificationRemote,
+            contributionRemote: contributionRemote,
+            forumRemote: forumRemote,
+            profileRemote: profileRemote,
+            accountRemote: accountRemote,
+            moderationRemote: moderationRemote,
+            mediaRemote: mediaRemote
         )
-        let resolvedVenueRepo: any VenueRepositoryProtocol = venueRepository ?? DefaultVenueRepository(
-            remote: VenueAPIClient(environment: environment, appVersion: appVersion),
-            cache: sharedStore ?? EphemeralVenueCache()
+        let repos = AdaptiveRootDependencies.resolve(
+            environment: environment,
+            appVersion: appVersion,
+            sharedStore: sharedStore,
+            overrides: overrides
         )
-        let defaultProfile = ProfileAndAccountAPIClient(environment: environment, appVersion: appVersion)
-        let resolvedProfile = profileRemote ?? defaultProfile
-        let resolvedNotif =
-            notificationRemote ?? NotificationAPIClient(environment: environment, appVersion: appVersion)
-        let resolvedContrib =
-            contributionRemote ?? ContributionAPIClient(environment: environment, appVersion: appVersion)
-        let resolvedForum = forumRemote ?? ForumAPIClient(environment: environment, appVersion: appVersion)
-        let resolvedMod = moderationRemote ?? ModerationAPIClient(environment: environment, appVersion: appVersion)
+        let venueUpload = MediaUploadStore(remote: repos.media, preparer: NativeImagePreparer())
+        let avatarUpload = MediaUploadStore(remote: repos.media, preparer: NativeImagePreparer())
 
-        _catalogStore = State(initialValue: CatalogFeatureStore(repository: resolvedCatalogRepo))
+        _navigationState = State(initialValue: navigationState ?? RootNavigationState())
+        _catalogStore = State(initialValue: CatalogFeatureStore(repository: repos.catalog))
         _venueStore = State(
             initialValue: VenueDiscoveryStore(
-                repository: resolvedVenueRepo,
+                repository: repos.venue,
                 locationProvider: locationProvider ?? CoreLocationOneShotProvider()
             )
         )
-        _notificationsStore = State(initialValue: NotificationsStore(remote: resolvedNotif))
-        _contributionsStore = State(initialValue: VenueContributionsStore(remote: resolvedContrib))
-        _forumStore = State(initialValue: ForumStore(remote: resolvedForum, cache: sharedStore))
+        _notificationsStore = State(initialValue: NotificationsStore(remote: repos.notification))
+        _contributionsStore = State(initialValue: VenueContributionsStore(remote: repos.contribution))
+        _forumStore = State(initialValue: ForumStore(remote: repos.forum, cache: sharedStore))
+        _venuePhotoUploadStore = State(initialValue: venueUpload)
+        _avatarUploadStore = State(initialValue: avatarUpload)
         _profileStore = State(
             initialValue: Self.makeProfileStore(
-                profileRemote: resolvedProfile,
-                accountRemote: accountRemote ?? defaultProfile,
+                deps: repos,
                 cache: sharedStore,
-                pushActor: pushActor
+                pushActor: pushActor,
+                authCoordinator: authCoordinator,
+                onAccountMediaReset: {
+                    venueUpload.resetForAccountSwitch()
+                    avatarUpload.resetForAccountSwitch()
+                }
             )
         )
         _moderationStore = State(
-            initialValue: ModerationStore(moderationRemote: resolvedMod, profileRemote: resolvedProfile)
+            initialValue: ModerationStore(moderationRemote: repos.moderation, profileRemote: repos.profile)
         )
+    }
+
+    private var activeSession: StoredAuthSession? {
+        if let authCoordinator {
+            return authCoordinator.currentSession
+        }
+        return currentSessionOverride()
     }
 
     public var body: some View {
@@ -147,7 +171,11 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
                 incomingDeepLink.wrappedValue = nil
             }
         }
+        .onChange(of: authCoordinator?.state) { _, _ in
+            Task { await syncStoresForActiveSession() }
+        }
         .task {
+            await syncStoresForActiveSession()
             if let link = incomingDeepLink.wrappedValue {
                 handleDeepLink(link)
                 incomingDeepLink.wrappedValue = nil
@@ -159,7 +187,7 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
     }
 
     private var iPhoneTabShell: some View {
-        TabView(selection: $selectedDestination) {
+        TabView(selection: $navigationState.selectedDestination) {
             ForEach(TopLevelDestination.allCases) { destination in
                 NavigationStack {
                     destinationContent(for: destination)
@@ -174,10 +202,10 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
 
     private var splitSelection: Binding<TopLevelDestination?> {
         Binding(
-            get: { selectedDestination },
+            get: { navigationState.selectedDestination },
             set: { newValue in
                 if let newValue {
-                    selectedDestination = newValue
+                    navigationState.selectedDestination = newValue
                 }
             }
         )
@@ -193,24 +221,30 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
             .navigationTitle("RHYVIA")
         } detail: {
             NavigationStack {
-                destinationContent(for: selectedDestination)
+                destinationContent(for: navigationState.selectedDestination)
             }
         }
         .navigationSplitViewStyle(.balanced)
     }
+}
 
+private extension AdaptiveRootView {
     @ViewBuilder
-    private func destinationContent(for destination: TopLevelDestination) -> some View {
+    func destinationContent(for destination: TopLevelDestination) -> some View {
+        let sessionProvider: () -> StoredAuthSession? = { activeSession }
         switch destination {
         case .map:
             VenueDiscoveryView(
                 store: venueStore,
                 games: catalogStore.allGames.isEmpty ? CanonicalGamesCatalog.defaultGames : catalogStore.allGames,
+                contributionsStore: contributionsStore,
+                mediaUploadStore: venuePhotoUploadStore,
+                currentSession: sessionProvider,
                 mapCanvas: mapCanvas
             )
         case .games:
             GamesDirectoryView(store: catalogStore) { game in
-                selectedDestination = .songs
+                navigationState.selectedDestination = .songs
                 Task { await catalogStore.openGameSongs(slug: game.slug) }
             }
         case .songs:
@@ -221,70 +255,69 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
                 contributionsStore: contributionsStore,
                 profileStore: profileStore,
                 moderationStore: moderationStore,
+                avatarUploadStore: avatarUploadStore,
                 pushActor: pushActor,
                 environment: environment,
-                appVersion: (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
-                    ?? "0.1.0",
-                currentSession: currentSession,
+                appVersion: appVersion,
+                requestedSection: $navigationState.requestedProfileSection,
+                authErrorMessage: authCoordinator?.authErrorMessage,
+                onDismissAuthError: { authCoordinator?.clearAuthNotices() },
+                currentSession: sessionProvider,
                 onOpenDeepLink: handleDeepLink
             )
         case .community:
             ForumDiscoveryView(
                 store: forumStore,
                 moderationStore: moderationStore,
-                currentSession: currentSession
+                currentSession: sessionProvider
             )
         }
     }
 
-    private func handleDeepLink(_ deepLink: RhyviaDeepLink) {
-        switch deepLink {
-        case .map:
-            selectedDestination = .map
-        case .venueDetail(let slug):
-            selectedDestination = .map
-            venueStore.openVenueDetail(slug: slug, forceRefresh: false)
-        case .songs:
-            selectedDestination = .songs
-        case .forumThread(let threadID, let postID):
-            selectedDestination = .community
-            Task {
-                await forumStore.openThread(threadID: threadID, targetPostID: postID, session: currentSession())
-            }
-        case .profile:
-            selectedDestination = .profile
+    func handleDeepLink(_ deepLink: RhyviaDeepLink) {
+        navigationState.applyDeepLink(
+            deepLink,
+            venueStore: venueStore,
+            forumStore: forumStore,
+            session: activeSession
+        )
+    }
+
+    func syncStoresForActiveSession() async {
+        let session = activeSession
+        venuePhotoUploadStore.syncSession(session)
+        avatarUploadStore.syncSession(session)
+        forumStore.syncSession(session)
+        await profileStore.syncSession(session)
+        if let pushActor {
+            _ = await pushActor.syncSession(session)
         }
     }
 
-    private static func makeProfileStore(
-        profileRemote: any ProfileRemoteDataSource,
-        accountRemote: any AccountLifecycleRemoteDataSource,
+    static func makeProfileStore(
+        deps: AdaptiveRootDependencies,
         cache: RhyviaCacheStore?,
         pushActor: PushTokenLifecycleActor?,
-        mediaImageCache: MediaImageCache = .shared
+        authCoordinator: AuthSessionCoordinator?,
+        onAccountMediaReset: (@MainActor () -> Void)? = nil
     ) -> ProfileAndAccountStore {
         ProfileAndAccountStore(
-            profileRemote: profileRemote,
-            accountRemote: accountRemote,
+            profileRemote: deps.profile,
+            accountRemote: deps.account,
             cache: cache,
             performLocalSignOut: { session in
                 if let pushActor {
                     _ = await pushActor.cleanupBeforeSignOut(session: session)
                 }
-                await KeychainTokenStore().clearAll()
+                if let authCoordinator {
+                    await authCoordinator.signOutLocally()
+                } else {
+                    await KeychainTokenStore().clearAll()
+                }
             },
-            mediaImageCache: mediaImageCache
+            mediaImageCache: .shared,
+            onAccountMediaReset: onAccountMediaReset
         )
-    }
-
-    private static func makeSharedCacheStore() -> RhyviaCacheStore? {
-        if let container = try? RhyviaCacheStore.makeContainer(inMemory: false) {
-            return RhyviaCacheStore(modelContainer: container)
-        }
-        if let fallback = try? RhyviaCacheStore.makeContainer(inMemory: true) {
-            return RhyviaCacheStore(modelContainer: fallback)
-        }
-        return nil
     }
 }
 
@@ -293,43 +326,19 @@ public extension AdaptiveRootView where MapCanvas == VenueMapFallbackCanvas {
         environment: RhyviaEnvironment,
         catalogRepository: (any CatalogRepositoryProtocol)? = nil,
         venueRepository: (any VenueRepositoryProtocol)? = nil,
-        locationProvider: (any OneShotLocationProviding)? = nil
+        locationProvider: (any OneShotLocationProviding)? = nil,
+        authCoordinator: AuthSessionCoordinator? = nil,
+        navigationState: RootNavigationState? = nil
     ) {
         self.init(
             environment: environment,
             catalogRepository: catalogRepository,
             venueRepository: venueRepository,
-            locationProvider: locationProvider
+            locationProvider: locationProvider,
+            authCoordinator: authCoordinator,
+            navigationState: navigationState
         ) { props in
             VenueMapFallbackCanvas(props: props)
         }
     }
-}
-
-private actor EphemeralCatalogCache: CatalogCacheProtocol {
-    func readGames(now: Date) -> CachedGamesSnapshot {
-        CachedGamesSnapshot(games: [], cachedAt: nil, isStale: true)
-    }
-
-    func saveGames(_ games: [Game], fetchedAt: Date, cachedAt: Date) -> Bool { false }
-    func upsertSongs(_ songs: [Song], accessedAt: Date, fetchedAt: Date) {}
-    func touchSong(id: String, accessedAt: Date) {}
-    func readSong(id: String) -> Song? { nil }
-    func queryCachedSongs(_ query: SongSearchQuery) -> SongSearchResponse { SongSearchResponse() }
-    func songCount() -> Int { 0 }
-    func chartCount() -> Int { 0 }
-}
-
-private actor EphemeralVenueCache: VenueCacheProtocol {
-    func upsertViewportVenues(_ venues: [VenueSummary], fetchedAt: Date, accessedAt: Date) {}
-    func readViewportVenues(bounds: ViewportBounds, now: Date) -> CachedVenueListSnapshot {
-        CachedVenueListSnapshot(venues: [], fetchedAt: nil, isStale: true)
-    }
-    func readNearbyCachedVenues(lat: Double, lng: Double, radiusKm: Double, now: Date) -> CachedVenueListSnapshot {
-        CachedVenueListSnapshot(venues: [], fetchedAt: nil, isStale: true)
-    }
-    func saveRecentVenueDetail(_ detail: PublicVenueDetailResponse, fetchedAt: Date, viewedAt: Date) {}
-    func readRecentVenueDetail(slug: String, now: Date) -> CachedVenueDetailSnapshot? { nil }
-    func viewportVenueCount() -> Int { 0 }
-    func recentVenueCount() -> Int { 0 }
 }

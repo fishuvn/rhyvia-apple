@@ -78,6 +78,16 @@ public enum OpenSourceNoticesCatalog {
             notes: "Vector map rendering XCFramework; preserves bundled upstream C++ third-party notices."
         ),
         OpenSourceNotice(
+            id: "maplibre-native-cpp-notices",
+            name: "MapLibre Native C++ Third-Party Notices",
+            packageIdentity: "maplibre-native-cpp-third-party",
+            version: "7.0.0",
+            spdxLicense: "MapLibre-Cpp-Notices",
+            relationship: "Bundled C++ dependencies (inside MapLibre.xcframework)",
+            sourceURL: "https://github.com/maplibre/maplibre-native/blob/main/LICENSE.md",
+            notes: "Bundled permissive C/C++ notices (earcut, protozero, vtzero, RapidJSON, ICU, zlib, sqlite3)."
+        ),
+        OpenSourceNotice(
             id: "supabase-swift",
             name: "Supabase Swift SDK",
             packageIdentity: "supabase-swift",
@@ -193,9 +203,11 @@ public enum OpenSourceNoticesCatalog {
     public static func licenseFullText(for spdxLicense: String) -> String {
         switch spdxLicense {
         case "Apache-2.0":
-            return LicenseFullTexts.apache2
+            return VerbatimLicenseTexts.apache2
         case "BSD-2-Clause":
             return LicenseFullTexts.bsd2Clause
+        case "MapLibre-Cpp-Notices":
+            return VerbatimLicenseTexts.mapLibreCppNotices
         case "MIT":
             return LicenseFullTexts.mit
         case "ODbL-1.0":
@@ -207,16 +219,6 @@ public enum OpenSourceNoticesCatalog {
 }
 
 private enum LicenseFullTexts {
-    static let apache2 = """
-    Apache License, Version 2.0 (January 2004)
-    https://www.apache.org/licenses/LICENSE-2.0
-
-    Licensed under the Apache License, Version 2.0 (the "License"); you may not use this
-    software except in compliance with the License. Unless required by applicable law or
-    agreed to in writing, software distributed under the License is distributed on an
-    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-    """
-
     static let bsd2Clause = """
     BSD 2-Clause "Simplified" License
 

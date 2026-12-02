@@ -4,16 +4,20 @@ import RhyviaCore
 import RhyviaDesignSystem
 
 public struct ProfileManagementView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable private var store: ProfileAndAccountStore
     @State private var showDeleteConfirmation = false
     @State private var deleteInput = ""
+    private let avatarUploadStore: MediaUploadStore?
     private let currentSession: () -> StoredAuthSession?
 
     public init(
         store: ProfileAndAccountStore,
+        avatarUploadStore: MediaUploadStore? = nil,
         currentSession: @escaping () -> StoredAuthSession? = { nil }
     ) {
         self.store = store
+        self.avatarUploadStore = avatarUploadStore
         self.currentSession = currentSession
     }
 
@@ -23,15 +27,63 @@ public struct ProfileManagementView: View {
                 Section { StatusPill(label: stale, tone: .warning) }
             }
             actionStatusSection
+            avatarSection
             profileEditorSections
             accountLifecycleSection
         }
         .sheet(isPresented: $showDeleteConfirmation) {
             deleteConfirmationSheet
         }
-        .task {
-            if let session = currentSession(), store.profile == nil {
+        .task(id: currentSession()?.userID ?? "guest") {
+            if let session = currentSession(), store.profile == nil || store.activeUserID != session.userID {
                 await store.loadProfile(session: session)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var avatarSection: some View {
+        if let profile = store.profile {
+            Section("Profile Avatar") {
+                avatarHeader(profile)
+                if let avatarUploadStore {
+                    MediaPhotoUploadControl(
+                        store: avatarUploadStore,
+                        purpose: .avatar,
+                        entityID: profile.id,
+                        isDisabled: profile.isBanned,
+                        currentSession: currentSession
+                    ) { _ in
+                        Task { await store.loadProfile(session: currentSession()) }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func avatarHeader(_ profile: UserProfile) -> some View {
+        let avatar = MediaAvatarImageView(
+            fallbackURL: profile.avatarURL,
+            displayName: profile.displayName ?? profile.username,
+            size: 64
+        )
+        let summary = VStack(alignment: .leading, spacing: 2) {
+            Text(profile.displayName?.isEmpty == false ? (profile.displayName ?? profile.username) : profile.username)
+                .font(.headline)
+            Text("@\(profile.username)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                avatar
+                summary
+            }
+        } else {
+            HStack(spacing: 12) {
+                avatar
+                summary
             }
         }
     }

@@ -168,6 +168,36 @@ public enum PushProvider: String, Codable, Equatable, Sendable {
 public enum PushEnvironment: String, Codable, Equatable, Sendable {
     case sandbox
     case production
+
+    /// Apple `aps-environment` entitlement string (`"development"` or `"production"`).
+    /// Apple rejects `"sandbox"` as an entitlement value.
+    public var appleEntitlementValue: String {
+        switch self {
+        case .sandbox: "development"
+        case .production: "production"
+        }
+    }
+
+    /// Resolves the logical backend push environment (`"sandbox"` / `"production"`) from
+    /// an explicit `Info.plist` / build configuration value before falling back.
+    public static func resolve(
+        configuredValue: String?,
+        fallback: PushEnvironment
+    ) -> PushEnvironment {
+        guard let raw = configuredValue?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !raw.isEmpty,
+              !raw.hasPrefix("$(") else {
+            return fallback
+        }
+        switch raw {
+        case "sandbox", "development", "dev", "staging":
+            return .sandbox
+        case "production", "prod", "release":
+            return .production
+        default:
+            return fallback
+        }
+    }
 }
 
 public enum PushPermissionStatus: Equatable, Sendable {

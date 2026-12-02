@@ -65,7 +65,7 @@ let package = Package(
         ),
         .testTarget(
             name: "RhyviaAuthTests",
-            dependencies: ["RhyviaAuth", "RhyviaCore"],
+            dependencies: ["RhyviaAuth", "RhyviaCore", "RhyviaNetworking"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(

@@ -33,4 +33,40 @@ struct EnvironmentAndReadinessTests {
         #expect(configured.validatedSupportURL?.absoluteString == "https://help.rhyvia.org/support")
         #expect(configured.validatedSupportEmail == "help@rhyvia.org")
     }
+
+    @Test("APNs availability requires explicit push entitlement flag and honors Staging sandbox override")
+    func apnsEnvironmentAndEntitlementGate() {
+        let stagingUnentitled = RhyviaEnvironment(
+            name: "staging",
+            webOrigin: "https://rhyvia-staging.vercel.app",
+            supabaseURL: "https://dfngybicrsbgbdwcefin.supabase.co",
+            supabaseAnonKey: "anon",
+            oauthCallbackScheme: "rhyvia-staging",
+            apnsEnvironment: .sandbox,
+            isPushEntitled: false
+        )
+        #expect(stagingUnentitled.isSupabaseConfigured)
+        #expect(!stagingUnentitled.isAPNsRegistrationAvailable)
+        #expect(stagingUnentitled.resolvedPushEnvironment(fallback: .production) == .sandbox)
+
+        let prodEntitled = RhyviaEnvironment(
+            name: "prod",
+            webOrigin: "https://rhyvia.app",
+            supabaseURL: "https://prod.supabase.co",
+            supabaseAnonKey: "anon",
+            oauthCallbackScheme: "rhyvia",
+            apnsEnvironment: .production,
+            isPushEntitled: true
+        )
+        #expect(prodEntitled.isAPNsRegistrationAvailable)
+        #expect(prodEntitled.resolvedPushEnvironment(fallback: .sandbox) == .production)
+
+        #expect(RhyviaEnvironment.parseBooleanFlag("YES"))
+        #expect(RhyviaEnvironment.parseBooleanFlag("true"))
+        #expect(RhyviaEnvironment.parseBooleanFlag("1"))
+        #expect(RhyviaEnvironment.parseBooleanFlag(true))
+        #expect(!RhyviaEnvironment.parseBooleanFlag("NO"))
+        #expect(!RhyviaEnvironment.parseBooleanFlag("false"))
+        #expect(!RhyviaEnvironment.parseBooleanFlag(nil))
+    }
 }

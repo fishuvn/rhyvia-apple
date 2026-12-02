@@ -46,7 +46,7 @@ public struct MediaUploadRequestInput: Equatable, Sendable {
 @MainActor
 @Observable
 public final class MediaUploadStore {
-    public private(set) var state: MediaUploadState = .idle
+    public internal(set) var state: MediaUploadState = .idle
     public private(set) var activeUserID: String?
     public private(set) var currentClientRequestID: String?
     public private(set) var lastInput: MediaUploadRequestInput?
