@@ -1,13 +1,70 @@
 import Foundation
 import RhyviaCore
 
-struct ForumCategoryRefDTO: Codable {
+struct PublicProfileLookupResult: Sendable {
+    let profilesByID: [String: ForumAuthorSummary]
+    let succeeded: Bool
+
+    func resolveAuthor(authorID: String?, embedded: ForumAuthorSummary?) -> ForumAuthorSummary {
+        guard let rawID = authorID?.trimmingCharacters(in: .whitespacesAndNewlines), !rawID.isEmpty else {
+            return embedded ?? .deleted
+        }
+        let normalizedID = rawID.lowercased()
+        if let profile = profilesByID[normalizedID] {
+            return profile
+        }
+        if let embedded {
+            return embedded
+        }
+        if succeeded {
+            return .deleted
+        }
+        return ForumAuthorSummary(
+            id: authorID,
+            username: "member",
+            displayName: "Community Member",
+            role: "user"
+        )
+    }
+}
+
+struct PublicProfilesRPCPayload: Encodable, Sendable {
+    let userIDs: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case userIDs = "p_user_ids"
+    }
+}
+
+struct PublicProfileRowDTO: Decodable, Sendable {
+    let id: String
+    let username: String
+    let displayName: String?
+    let avatarURL: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, username
+        case displayName = "display_name"
+        case avatarURL = "avatar_url"
+    }
+
+    func toAuthorSummary() -> ForumAuthorSummary {
+        ForumAuthorSummary(
+            id: id,
+            username: username,
+            displayName: displayName,
+            role: "user"
+        )
+    }
+}
+
+struct ForumCategoryRefDTO: Codable, Sendable {
     let id: String
     let slug: String
     let name: String
 }
 
-struct ForumThreadRowDTO: Codable {
+struct ForumThreadRowDTO: Codable, Sendable {
     let id: String
     let categoryID: String
     let venueID: String?
@@ -41,7 +98,7 @@ struct ForumThreadRowDTO: Codable {
         case category = "forum_categories"
     }
 
-    func toDomain() -> ForumThreadSummary {
+    func toDomain(lookup: PublicProfileLookupResult) -> ForumThreadSummary {
         ForumThreadSummary(
             id: id,
             categoryID: categoryID,
@@ -57,13 +114,13 @@ struct ForumThreadRowDTO: Codable {
             lastActivityAt: lastActivityAt,
             createdAt: createdAt,
             updatedAt: updatedAt,
-            author: profiles ?? .deleted,
+            author: lookup.resolveAuthor(authorID: authorID, embedded: profiles),
             categoryName: category?.name
         )
     }
 }
 
-struct ForumPostRowDTO: Codable {
+struct ForumPostRowDTO: Codable, Sendable {
     let id: String
     let threadID: String
     let parentID: String?
@@ -84,7 +141,7 @@ struct ForumPostRowDTO: Codable {
         case updatedAt = "updated_at"
     }
 
-    func toDomain() -> ForumPostItem {
+    func toDomain(lookup: PublicProfileLookupResult) -> ForumPostItem {
         ForumPostItem(
             id: id,
             threadID: threadID,
@@ -94,7 +151,7 @@ struct ForumPostRowDTO: Codable {
             isHidden: isHidden,
             createdAt: createdAt,
             updatedAt: updatedAt,
-            author: profiles ?? .deleted
+            author: lookup.resolveAuthor(authorID: authorID, embedded: profiles)
         )
     }
 }

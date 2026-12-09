@@ -39,7 +39,7 @@ public struct MobileMetaResponse: Codable, Equatable, Sendable {
         public init(
             notificationsEnabled: Bool = true,
             mobileModerationEnabled: Bool = true,
-            videoReportsEnabled: Bool = true
+            videoReportsEnabled: Bool = false
         ) {
             self.notificationsEnabled = notificationsEnabled
             self.mobileModerationEnabled = mobileModerationEnabled

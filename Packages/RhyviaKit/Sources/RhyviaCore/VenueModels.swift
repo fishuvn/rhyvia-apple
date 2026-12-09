@@ -44,17 +44,29 @@ public enum VenueStatusFilter: String, CaseIterable, Identifiable, Equatable, Se
 
 public enum CabinetCondition: String, Codable, CaseIterable, Equatable, Sendable {
     case working
-    case degraded
+    case minorIssue = "minor_issue"
     case outOfOrder = "out_of_order"
     case unknown
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        self = CabinetCondition(rawValue: raw) ?? .unknown
+    }
 }
 
 public enum PaymentType: String, Codable, CaseIterable, Equatable, Sendable {
     case coins
     case card
+    case cashless
     case both
-    case freeplay
     case unknown
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        self = PaymentType(rawValue: raw) ?? .unknown
+    }
 }
 
 public struct VenueGameAggregate: Codable, Equatable, Identifiable, Sendable {

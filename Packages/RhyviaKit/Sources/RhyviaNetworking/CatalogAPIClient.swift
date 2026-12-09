@@ -179,9 +179,8 @@ public struct CatalogAPIClient: CatalogRemoteDataSource, Sendable {
     }
 
     private func mapHTTPError(statusCode: Int, data: Data, resourceLabel: String) -> AppError {
-        let envelope = try? JSONDecoder().decode(APIErrorEnvelope.self, from: data)
-        let message = envelope?.message.flatMap { $0.isEmpty ? nil : $0 }
-            ?? envelope?.error.flatMap { $0.isEmpty ? nil : $0 }
+        let parsed = NextAPIErrorParser.parse(data)
+        let message = parsed?.message
             ?? "Failed to load \(resourceLabel) (HTTP \(statusCode))."
 
         switch statusCode {

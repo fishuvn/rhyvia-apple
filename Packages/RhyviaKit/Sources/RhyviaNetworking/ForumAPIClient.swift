@@ -46,14 +46,14 @@ public protocol ForumRemoteDataSource: Sendable {
 }
 
 public struct ForumAPIClient: ForumRemoteDataSource, Sendable {
+    private static let publicProfilesRPC = "get_public_profiles"
+    private static let publicProfileBatchLimit = 100
     private static let threadSelect =
         "id,category_id,venue_id,game_id,author_id,title,body,is_pinned,is_locked,is_hidden," +
         "reply_count,last_activity_at,created_at,updated_at," +
-        "profiles!forum_threads_author_id_fkey(id,username,display_name,role)," +
         "forum_categories(id,slug,name)"
     private static let postSelect =
-        "id,thread_id,parent_id,author_id,body,is_hidden,created_at,updated_at," +
-        "profiles!forum_posts_author_id_fkey(id,username,display_name,role)"
+        "id,thread_id,parent_id,author_id,body,is_hidden,created_at,updated_at"
 
     private let loader: any HTTPDataLoader
     private let environment: RhyviaEnvironment
@@ -107,11 +107,18 @@ public struct ForumAPIClient: ForumRemoteDataSource, Sendable {
         guard let url = buildURL(baseURL, queryItems: items) else { return invalidURLFailure() }
         var req = URLRequest(url: url)
         applyHeaders(&req, accessToken: accessToken)
-        return await execute(req, fallback: "forum threads") { data in
+        let rowsResult: Result<[ForumThreadRowDTO], AppError> = await execute(req, fallback: "forum threads") { data in
             guard let rows = try? JSONDecoder().decode([ForumThreadRowDTO].self, from: data) else {
                 return .failure(AppError(code: .internalError, message: "Malformed forum response.", retryable: false))
             }
-            return .success(rows.map { $0.toDomain() })
+            return .success(rows)
+        }
+        switch rowsResult {
+        case .success(let rows):
+            let lookup = await fetchPublicProfiles(authorIDs: rows.compactMap(\.authorID), accessToken: accessToken)
+            return .success(rows.map { $0.toDomain(lookup: lookup) })
+        case .failure(let err):
+            return .failure(err)
         }
     }
 
@@ -129,12 +136,12 @@ public struct ForumAPIClient: ForumRemoteDataSource, Sendable {
         guard let url = buildURL(baseURL, queryItems: items) else { return invalidURLFailure() }
         var req = URLRequest(url: url)
         applyHeaders(&req, accessToken: accessToken)
-        return await execute(req, fallback: "forum thread") { data in
+        let rowResult: Result<ForumThreadRowDTO, AppError> = await execute(req, fallback: "forum thread") { data in
             guard let rows = try? JSONDecoder().decode([ForumThreadRowDTO].self, from: data) else {
                 return .failure(AppError(code: .internalError, message: "Malformed thread response.", retryable: false))
             }
             if let first = rows.first {
-                return .success(first.toDomain())
+                return .success(first)
             }
             return .failure(
                 AppError(
@@ -143,6 +150,16 @@ public struct ForumAPIClient: ForumRemoteDataSource, Sendable {
                     retryable: false
                 )
             )
+        }
+        switch rowResult {
+        case .success(let row):
+            let lookup = await fetchPublicProfiles(
+                authorIDs: row.authorID.map { [$0] } ?? [],
+                accessToken: accessToken
+            )
+            return .success(row.toDomain(lookup: lookup))
+        case .failure(let err):
+            return .failure(err)
         }
     }
 
@@ -164,12 +181,19 @@ public struct ForumAPIClient: ForumRemoteDataSource, Sendable {
         guard let url = buildURL(baseURL, queryItems: items) else { return invalidURLFailure() }
         var req = URLRequest(url: url)
         applyHeaders(&req, accessToken: accessToken)
-        return await execute(req, fallback: "forum replies") { data in
+        let rowsResult: Result<[ForumPostRowDTO], AppError> = await execute(req, fallback: "forum replies") { data in
             guard let rows = try? JSONDecoder().decode([ForumPostRowDTO].self, from: data) else {
                 let err = AppError(code: .internalError, message: "Malformed replies response.", retryable: false)
                 return .failure(err)
             }
-            return .success(rows.map { $0.toDomain() })
+            return .success(rows)
+        }
+        switch rowsResult {
+        case .success(let rows):
+            let lookup = await fetchPublicProfiles(authorIDs: rows.compactMap(\.authorID), accessToken: accessToken)
+            return .success(rows.map { $0.toDomain(lookup: lookup) })
+        case .failure(let err):
+            return .failure(err)
         }
     }
 
@@ -199,11 +223,21 @@ public struct ForumAPIClient: ForumRemoteDataSource, Sendable {
         req.setValue("return=representation", forHTTPHeaderField: "Prefer")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONEncoder().encode(payload)
-        return await execute(req, fallback: "create thread") { data in
+        let createdResult: Result<ForumThreadRowDTO, AppError> = await execute(req, fallback: "create thread") { data in
             if let created = (try? JSONDecoder().decode([ForumThreadRowDTO].self, from: data))?.first {
-                return .success(created.toDomain())
+                return .success(created)
             }
             return .failure(AppError(code: .internalError, message: "Empty response creating thread.", retryable: true))
+        }
+        switch createdResult {
+        case .success(let created):
+            let lookup = await fetchPublicProfiles(
+                authorIDs: created.authorID.map { [$0] } ?? [],
+                accessToken: accessToken
+            )
+            return .success(created.toDomain(lookup: lookup))
+        case .failure(let err):
+            return .failure(err)
         }
     }
 
@@ -231,16 +265,80 @@ public struct ForumAPIClient: ForumRemoteDataSource, Sendable {
         req.setValue("return=representation", forHTTPHeaderField: "Prefer")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONEncoder().encode(payload)
-        return await execute(req, fallback: "create reply") { data in
+        let createdResult: Result<ForumPostRowDTO, AppError> = await execute(req, fallback: "create reply") { data in
             if let created = (try? JSONDecoder().decode([ForumPostRowDTO].self, from: data))?.first {
-                return .success(created.toDomain())
+                return .success(created)
             }
             return .failure(AppError(code: .internalError, message: "Empty response posting reply.", retryable: true))
+        }
+        switch createdResult {
+        case .success(let created):
+            let lookup = await fetchPublicProfiles(
+                authorIDs: created.authorID.map { [$0] } ?? [],
+                accessToken: accessToken
+            )
+            return .success(created.toDomain(lookup: lookup))
+        case .failure(let err):
+            return .failure(err)
         }
     }
 }
 
 private extension ForumAPIClient {
+    func fetchPublicProfiles(authorIDs: [String], accessToken: String?) async -> PublicProfileLookupResult {
+        var seen: Set<String> = []
+        var uniqueIDs: [String] = []
+        for raw in authorIDs {
+            let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if UUIDValidator.isValid(clean), seen.insert(clean).inserted {
+                uniqueIDs.append(clean)
+            }
+        }
+        guard !uniqueIDs.isEmpty else {
+            return PublicProfileLookupResult(profilesByID: [:], succeeded: true)
+        }
+        guard let rpcURL = environment.supabaseRPCURL(Self.publicProfilesRPC) else {
+            return PublicProfileLookupResult(profilesByID: [:], succeeded: false)
+        }
+        var resolved: [String: ForumAuthorSummary] = [:]
+        var allSucceeded = true
+        var start = 0
+        while start < uniqueIDs.count {
+            let end = min(start + Self.publicProfileBatchLimit, uniqueIDs.count)
+            let batch = Array(uniqueIDs[start..<end])
+            if let rows = await fetchPublicProfileBatch(url: rpcURL, userIDs: batch, accessToken: accessToken) {
+                for row in rows {
+                    resolved[row.id.lowercased()] = row.toAuthorSummary()
+                }
+            } else {
+                allSucceeded = false
+            }
+            start = end
+        }
+        return PublicProfileLookupResult(profilesByID: resolved, succeeded: allSucceeded)
+    }
+
+    func fetchPublicProfileBatch(
+        url: URL,
+        userIDs: [String],
+        accessToken: String?
+    ) async -> [PublicProfileRowDTO]? {
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        applyHeaders(&req, accessToken: accessToken)
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONEncoder().encode(PublicProfilesRPCPayload(userIDs: userIDs))
+        do {
+            let (data, response) = try await loader.data(for: req)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                return nil
+            }
+            return try? JSONDecoder().decode([PublicProfileRowDTO].self, from: data)
+        } catch {
+            return nil
+        }
+    }
+
     func buildURL(_ base: URL, queryItems: [URLQueryItem]) -> URL? {
         var comps = URLComponents(url: base, resolvingAgainstBaseURL: false)
         comps?.queryItems = queryItems
