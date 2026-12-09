@@ -282,7 +282,8 @@ private extension AdaptiveRootView {
             ForumDiscoveryView(
                 store: forumStore,
                 moderationStore: moderationStore,
-                currentSession: sessionProvider
+                currentSession: sessionProvider,
+                resolveSession: resolveValidSession
             )
         }
     }

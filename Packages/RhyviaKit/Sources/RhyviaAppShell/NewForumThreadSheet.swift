@@ -6,6 +6,7 @@ import RhyviaDesignSystem
 struct NewForumThreadSheet: View {
     @Bindable var store: ForumStore
     let currentSession: () -> StoredAuthSession?
+    var resolveSession: (@MainActor () async -> StoredAuthSession?)?
     let onDismiss: () -> Void
 
     var body: some View {
@@ -55,7 +56,12 @@ struct NewForumThreadSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", action: onDismiss) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Publish") {
-                        Task { _ = await store.submitThread(session: currentSession()) }
+                        Task {
+                            _ = await store.submitThread {
+                                if let resolveSession { return await resolveSession() }
+                                return currentSession()
+                            }
+                        }
                     }
                 }
             }

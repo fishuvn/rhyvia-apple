@@ -8,15 +8,18 @@ public struct ForumDiscoveryView: View {
     private let moderationStore: ModerationStore?
     @State private var showNewThreadSheet = false
     private let currentSession: () -> StoredAuthSession?
+    private let resolveSession: (@MainActor () async -> StoredAuthSession?)?
 
     public init(
         store: ForumStore,
         moderationStore: ModerationStore? = nil,
-        currentSession: @escaping () -> StoredAuthSession? = { nil }
+        currentSession: @escaping () -> StoredAuthSession? = { nil },
+        resolveSession: (@MainActor () async -> StoredAuthSession?)? = nil
     ) {
         self.store = store
         self.moderationStore = moderationStore
         self.currentSession = currentSession
+        self.resolveSession = resolveSession
     }
 
     public var body: some View {
@@ -26,14 +29,19 @@ public struct ForumDiscoveryView: View {
                     store: store,
                     moderationStore: moderationStore,
                     detail: detail,
-                    currentSession: currentSession
+                    currentSession: currentSession,
+                    resolveSession: resolveSession
                 )
             } else {
                 threadListContent
             }
         }
         .sheet(isPresented: $showNewThreadSheet) {
-            NewForumThreadSheet(store: store, currentSession: currentSession) {
+            NewForumThreadSheet(
+                store: store,
+                currentSession: currentSession,
+                resolveSession: resolveSession
+            ) {
                 showNewThreadSheet = false
             }
         }
@@ -193,6 +201,7 @@ private struct ForumThreadDetailView: View {
     let moderationStore: ModerationStore?
     let detail: ForumThreadDetailState
     let currentSession: () -> StoredAuthSession?
+    var resolveSession: (@MainActor () async -> StoredAuthSession?)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -323,7 +332,12 @@ private struct ForumThreadDetailView: View {
         )
         .textFieldStyle(.roundedBorder)
         let button = Button("Reply") {
-            Task { _ = await store.submitReply(session: currentSession()) }
+            Task {
+                _ = await store.submitReply {
+                    if let resolveSession { return await resolveSession() }
+                    return currentSession()
+                }
+            }
         }
         .buttonStyle(.borderedProminent)
         .disabled(replyBody.isEmpty)
