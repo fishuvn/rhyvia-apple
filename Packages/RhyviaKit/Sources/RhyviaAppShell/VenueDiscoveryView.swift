@@ -58,9 +58,6 @@ public struct VenueDiscoveryView<MapCanvas: View>: View {
                 iPhoneCompactBody
             }
         }
-        .task {
-            await store.loadInitialMetadataIfNeeded()
-        }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .background {
                 store.handleSceneDidBecomeBackground()

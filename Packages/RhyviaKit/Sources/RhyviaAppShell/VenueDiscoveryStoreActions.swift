@@ -8,6 +8,11 @@ extension VenueDiscoveryStore {
         mapStyles = await repository.loadMapStyles()
     }
 
+    public func applyMapStyles(_ styles: MobileMetaResponse.MapStylesConfig) {
+        didLoadMapStyles = true
+        mapStyles = styles
+    }
+
     public func onViewportChanged(_ snapshot: MapViewportSnapshot) {
         debounceTask?.cancel()
         if viewportDebounceNanoseconds == 0 || !snapshot.userInitiated {

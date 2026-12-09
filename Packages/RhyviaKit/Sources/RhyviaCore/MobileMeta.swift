@@ -108,6 +108,7 @@ public enum VersionGateEvaluator {
 
 public enum RhyviaAppVersion {
     public static let fallbackMarketingVersion = "0.1.0"
+    public static let fallbackBuildNumber = 1
 
     public static func resolve(from bundle: Bundle = .main) -> String {
         resolve(infoDictionaryValue: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
@@ -120,6 +121,19 @@ public enum RhyviaAppVersion {
             return fallbackMarketingVersion
         }
         return raw
+    }
+
+    public static func resolveBuild(from bundle: Bundle = .main) -> Int {
+        resolveBuild(infoDictionaryValue: bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+    }
+
+    public static func resolveBuild(infoDictionaryValue: String?) -> Int {
+        guard let raw = infoDictionaryValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let parsed = Int(raw),
+              parsed > 0 else {
+            return fallbackBuildNumber
+        }
+        return parsed
     }
 }
 

@@ -58,6 +58,7 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
     @State private var moderationStore: ModerationStore
     @State private var venuePhotoUploadStore: MediaUploadStore
     @State private var avatarUploadStore: MediaUploadStore
+    @State private var launchGateStore: LaunchGateStore
     private let environment: RhyviaEnvironment
     private let appVersion: String
     private let pushActor: PushTokenLifecycleActor?
@@ -69,6 +70,8 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
     public init(
         environment: RhyviaEnvironment,
         appVersion: String = RhyviaAppVersion.resolve(),
+        appBuild: Int = RhyviaAppVersion.resolveBuild(),
+        metaFetcher: (@Sendable () async -> Result<MobileMetaResponse, AppError>)? = nil,
         catalogRepository: (any CatalogRepositoryProtocol)? = nil,
         venueRepository: (any VenueRepositoryProtocol)? = nil,
         locationProvider: (any OneShotLocationProviding)? = nil,
@@ -126,6 +129,11 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
         _moderationStore = State(
             initialValue: ModerationStore(moderationRemote: repos.moderation, profileRemote: repos.profile)
         )
+        let metaClient = MetaAPIClient(environment: environment, appVersion: appVersion)
+        let resolvedMetaFetcher = metaFetcher ?? { await metaClient.fetchMeta() }
+        _launchGateStore = State(
+            initialValue: LaunchGateStore(currentBuild: appBuild, fetchMeta: resolvedMetaFetcher)
+        )
     }
 
     private var activeSession: StoredAuthSession? {
@@ -137,17 +145,29 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
 
     public var body: some View {
         Group {
-            #if os(iOS)
-            if sizeClass == .regular {
-                iPadSplitShell
+            if launchGateStore.isBlocking {
+                LaunchGateBlockingOverlayView(store: launchGateStore)
             } else {
-                iPhoneTabShell
+                VStack(spacing: 0) {
+                    LaunchGateBannerView(store: launchGateStore)
+                    #if os(iOS)
+                    if sizeClass == .regular {
+                        iPadSplitShell
+                    } else {
+                        iPhoneTabShell
+                    }
+                    #else
+                    iPadSplitShell
+                    #endif
+                }
             }
-            #else
-            iPadSplitShell
-            #endif
         }
         .tint(RhyviaColor.terracotta)
+        .onChange(of: launchGateStore.mapStyles) { _, newStyles in
+            if let newStyles {
+                venueStore.applyMapStyles(newStyles)
+            }
+        }
         .onChange(of: incomingDeepLink.wrappedValue) { _, newValue in
             if let link = newValue {
                 handleDeepLink(link)
@@ -158,6 +178,10 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
             Task { await syncStoresForActiveSession() }
         }
         .task {
+            await launchGateStore.refresh()
+            if let styles = launchGateStore.mapStyles {
+                venueStore.applyMapStyles(styles)
+            }
             await syncStoresForActiveSession()
             if let link = incomingDeepLink.wrappedValue {
                 handleDeepLink(link)
