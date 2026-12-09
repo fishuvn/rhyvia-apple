@@ -64,18 +64,18 @@ struct LegalNoticesAndReadinessTests {
 
     @Test("DeepLinkValidator.parse(url:) validates canonical & staging Universal Links and rejects unsafe URLs")
     func universalLinkParsing() throws {
-        let venueURL = try #require(URL(string: "https://rhyvia.app/venues/round1-shibuya"))
+        let venueURL = try #require(URL(string: "https://rhyvia.fishu.io.vn/venues/round1-shibuya"))
         #expect(DeepLinkValidator.parse(url: venueURL) == .venueDetail(slug: "round1-shibuya"))
 
         let stagingVenueURL = try #require(URL(string: "https://rhyvia-staging.vercel.app/venues/aeon-3f"))
         #expect(DeepLinkValidator.parse(url: stagingVenueURL) == .venueDetail(slug: "aeon-3f"))
 
-        let songsURL = try #require(URL(string: "https://rhyvia.app/songs"))
+        let songsURL = try #require(URL(string: "https://rhyvia.fishu.io.vn/songs"))
         #expect(DeepLinkValidator.parse(url: songsURL) == .songs)
 
         let threadID = "11111111-1111-4111-8111-111111111111"
         let postID = "22222222-2222-4222-8222-222222222222"
-        let forumURL = try #require(URL(string: "https://rhyvia.app/forum/\(threadID)?post=\(postID)"))
+        let forumURL = try #require(URL(string: "https://rhyvia.fishu.io.vn/forum/\(threadID)?post=\(postID)"))
         #expect(DeepLinkValidator.parse(url: forumURL) == .forumThread(threadID: threadID, postID: postID))
 
         let profileURL = try #require(URL(string: "https://rhyvia-staging.vercel.app/profile?tab=contributions"))
@@ -83,15 +83,16 @@ struct LegalNoticesAndReadinessTests {
 
         let rejectedSamples = [
             "https://evil.example/venues/round1-shibuya",
-            "http://rhyvia.app/venues/round1-shibuya",
-            "https://rhyvia.app/venues/../admin",
-            "https://rhyvia.app/venues/%2e%2e/admin",
-            "https://rhyvia.app/venues/a%2fb",
-            "https://user:pass@rhyvia.app/profile",
-            "https://rhyvia.app:8443/songs",
-            "https://rhyvia.app/auth/callback?code=abc",
-            "https://rhyvia.app/forum/not-a-uuid",
-            "https://rhyvia.app/profile?tab=admin",
+            "https://rhyvia.app/venues/round1-shibuya",
+            "http://rhyvia.fishu.io.vn/venues/round1-shibuya",
+            "https://rhyvia.fishu.io.vn/venues/../admin",
+            "https://rhyvia.fishu.io.vn/venues/%2e%2e/admin",
+            "https://rhyvia.fishu.io.vn/venues/a%2fb",
+            "https://user:pass@rhyvia.fishu.io.vn/profile",
+            "https://rhyvia.fishu.io.vn:8443/songs",
+            "https://rhyvia.fishu.io.vn/auth/callback?code=abc",
+            "https://rhyvia.fishu.io.vn/forum/not-a-uuid",
+            "https://rhyvia.fishu.io.vn/profile?tab=admin",
             "javascript:alert(1)"
         ]
         for raw in rejectedSamples {

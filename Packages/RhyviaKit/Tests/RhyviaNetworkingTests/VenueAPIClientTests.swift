@@ -22,7 +22,7 @@ private actor StubVenueHTTPLoader: HTTPDataLoader {
 struct VenueAPIClientTests {
     private let environment = RhyviaEnvironment(
         name: "test",
-        webOrigin: "https://rhyvia.app",
+        webOrigin: "https://rhyvia.fishu.io.vn",
         supabaseURL: "https://example.supabase.co",
         supabaseAnonKey: "anon-key",
         oauthCallbackScheme: "rhyvia"

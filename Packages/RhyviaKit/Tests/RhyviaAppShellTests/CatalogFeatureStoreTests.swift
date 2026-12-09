@@ -39,7 +39,7 @@ private actor FakeCatalogRemote: CatalogRemoteDataSource {
 struct CatalogFeatureStoreTests {
     private let env = RhyviaEnvironment(
         name: "staging",
-        webOrigin: "https://staging.rhyvia.app",
+        webOrigin: "https://rhyvia-staging.vercel.app",
         supabaseURL: "https://example.supabase.co",
         supabaseAnonKey: "public-anon-key",
         oauthCallbackScheme: "rhyvia-staging"
