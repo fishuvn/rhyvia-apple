@@ -37,7 +37,25 @@ struct LaunchGateStoreTests {
             recommendedVersion: MobileMetaResponse.VersionThreshold(androidVersionCode: 1, iosBuild: recommendedBuild),
             maintenance: MobileMetaResponse.MaintenanceNotice(active: maintenanceActive, message: maintenanceMessage),
             mapStyles: MobileMetaResponse.MapStylesConfig(light: lightStyle, dark: darkStyle),
-            featureFlags: MobileMetaResponse.FeatureFlags()
+            featureFlags: MobileMetaResponse.FeatureFlags(),
+            updatedAt: "2026-12-10T00:00:00Z"
+        )
+    }
+
+    private func makeFallbackMeta(configured: Bool = true) -> MobileMetaResponse {
+        MobileMetaResponse(
+            apiVersion: 1,
+            canonicalDomain: "https://rhyvia.fishu.io.vn",
+            configured: configured,
+            minVersion: MobileMetaResponse.VersionThreshold(androidVersionCode: 1, iosBuild: 1),
+            recommendedVersion: MobileMetaResponse.VersionThreshold(androidVersionCode: 1, iosBuild: 1),
+            maintenance: MobileMetaResponse.MaintenanceNotice(active: false, message: nil),
+            mapStyles: MobileMetaResponse.MapStylesConfig(
+                light: "https://tiles.openfreemap.org/styles/liberty",
+                dark: "https://tiles.openfreemap.org/styles/dark"
+            ),
+            featureFlags: MobileMetaResponse.FeatureFlags(),
+            updatedAt: nil
         )
     }
 
@@ -125,5 +143,79 @@ struct LaunchGateStoreTests {
         #expect(store.isBlocking == true)
         #expect(store.decision == .hardUpdateRequired(minBuild: 5))
         #expect(store.retryErrorMessage == "No network")
+    }
+
+    @Test("Treats fallback metadata as unavailable and preserves confirmed maintenance block and map styles")
+    func fallbackMetadataPreservesMaintenanceBlockUntilAuthoritative() async {
+        let confirmedLight = "https://tiles.openfreemap.org/styles/confirmed-light"
+        let confirmedDark = "https://tiles.openfreemap.org/styles/confirmed-dark"
+        let clearedLight = "https://tiles.openfreemap.org/styles/cleared-light"
+        let clearedDark = "https://tiles.openfreemap.org/styles/cleared-dark"
+        let scripted = SequencedMetaResponses([
+            .success(makeFallbackMeta(configured: true)),
+            .success(
+                makeMeta(
+                    maintenanceActive: true,
+                    maintenanceMessage: "Scheduled maintenance",
+                    lightStyle: confirmedLight,
+                    darkStyle: confirmedDark
+                )
+            ),
+            .success(makeFallbackMeta(configured: true)),
+            .success(makeFallbackMeta(configured: false)),
+            .success(makeMeta(maintenanceActive: false, lightStyle: clearedLight, darkStyle: clearedDark)),
+        ])
+        let store = LaunchGateStore(currentBuild: 2) { await scripted.next() }
+
+        await store.refresh()
+        #expect(store.versionCheckUnavailable == true)
+        #expect(store.isBlocking == false)
+        #expect(store.mapStyles == nil)
+
+        await store.refresh()
+        #expect(store.isBlocking == true)
+        #expect(store.decision == .maintenanceBlocked(message: "Scheduled maintenance"))
+        #expect(store.mapStyles?.light == confirmedLight)
+
+        await store.refresh()
+        #expect(store.isBlocking == true)
+        #expect(store.decision == .maintenanceBlocked(message: "Scheduled maintenance"))
+        #expect(store.mapStyles?.light == confirmedLight)
+        #expect(store.retryErrorMessage == "Version check unavailable.")
+
+        await store.refresh()
+        #expect(store.isBlocking == true)
+        #expect(store.mapStyles?.light == confirmedLight)
+
+        await store.refresh()
+        #expect(store.isBlocking == false)
+        #expect(store.versionCheckUnavailable == false)
+        #expect(store.decision == .upToDate)
+        #expect(store.mapStyles?.light == clearedLight)
+    }
+
+    @Test("Preserves hard update block on fallback metadata until authoritative response lifts it")
+    func fallbackMetadataPreservesHardUpdateBlockUntilAuthoritative() async {
+        let confirmedLight = "https://tiles.openfreemap.org/styles/hard-light"
+        let confirmedDark = "https://tiles.openfreemap.org/styles/hard-dark"
+        let scripted = SequencedMetaResponses([
+            .success(makeMeta(minBuild: 5, recommendedBuild: 5, lightStyle: confirmedLight, darkStyle: confirmedDark)),
+            .success(makeFallbackMeta(configured: true)),
+            .success(makeMeta(minBuild: 1, recommendedBuild: 1)),
+        ])
+        let store = LaunchGateStore(currentBuild: 2) { await scripted.next() }
+
+        await store.refresh()
+        #expect(store.decision == .hardUpdateRequired(minBuild: 5))
+        #expect(store.mapStyles?.light == confirmedLight)
+
+        await store.refresh()
+        #expect(store.isBlocking == true)
+        #expect(store.decision == .hardUpdateRequired(minBuild: 5))
+        #expect(store.mapStyles?.light == confirmedLight)
+
+        await store.refresh()
+        #expect(store.isBlocking == false)
+        #expect(store.decision == .upToDate)
     }
 }

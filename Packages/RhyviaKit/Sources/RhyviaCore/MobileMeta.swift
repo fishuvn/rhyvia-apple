@@ -78,6 +78,14 @@ public struct MobileMetaResponse: Codable, Equatable, Sendable {
         self.featureFlags = featureFlags
         self.updatedAt = updatedAt
     }
+
+    /// Web `/api/v1/meta` returns HTTP 200 with default values and `updatedAt == nil` when its
+    /// configuration lookup fails, even when `configured` is `true`. Only responses backed by a
+    /// persisted configuration timestamp are authoritative for clearing or relaxing launch gates.
+    public var isAuthoritative: Bool {
+        guard configured, let updatedAt else { return false }
+        return !updatedAt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 }
 
 public enum VersionGateDecision: Equatable, Sendable {

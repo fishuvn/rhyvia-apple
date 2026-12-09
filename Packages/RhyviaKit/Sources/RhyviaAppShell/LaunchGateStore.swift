@@ -54,6 +54,10 @@ public final class LaunchGateStore {
     }
 
     private func applySuccess(_ meta: MobileMetaResponse) {
+        guard meta.isAuthoritative else {
+            applyFailure("Version check unavailable.")
+            return
+        }
         let evaluated = VersionGateEvaluator.evaluate(currentBuild: currentBuild, meta: meta)
         let decisionChanged = evaluated != decision
         decision = evaluated
