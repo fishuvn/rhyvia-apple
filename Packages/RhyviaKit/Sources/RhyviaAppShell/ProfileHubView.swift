@@ -31,6 +31,8 @@ public struct ProfileHubView: View {
     private let requestedSection: Binding<ProfileHubSection?>
     private let authErrorMessage: String?
     private let onDismissAuthError: (() -> Void)?
+    private let isSigningIn: Bool
+    private let onStartOAuthSignIn: ((OAuthProvider) -> Void)?
     let currentSession: () -> StoredAuthSession?
     private let onOpenDeepLink: (RhyviaDeepLink) -> Void
 
@@ -46,6 +48,8 @@ public struct ProfileHubView: View {
         requestedSection: Binding<ProfileHubSection?> = .constant(nil),
         authErrorMessage: String? = nil,
         onDismissAuthError: (() -> Void)? = nil,
+        isSigningIn: Bool = false,
+        onStartOAuthSignIn: ((OAuthProvider) -> Void)? = nil,
         currentSession: @escaping () -> StoredAuthSession? = { nil },
         onOpenDeepLink: @escaping (RhyviaDeepLink) -> Void = { _ in }
     ) {
@@ -60,6 +64,8 @@ public struct ProfileHubView: View {
         self.requestedSection = requestedSection
         self.authErrorMessage = authErrorMessage
         self.onDismissAuthError = onDismissAuthError
+        self.isSigningIn = isSigningIn
+        self.onStartOAuthSignIn = onStartOAuthSignIn
         self.currentSession = currentSession
         self.onOpenDeepLink = onOpenDeepLink
     }
@@ -83,6 +89,9 @@ public struct ProfileHubView: View {
                         ProfileManagementView(
                             store: profileStore,
                             avatarUploadStore: avatarUploadStore,
+                            isAuthConfigured: environment?.isSupabaseConfigured == true,
+                            isSigningIn: isSigningIn,
+                            onStartOAuthSignIn: onStartOAuthSignIn,
                             currentSession: currentSession
                         )
                     } else {
@@ -233,8 +242,10 @@ public struct ProfileHubView: View {
             await notificationsStore.loadInitial(session: currentSession())
         }
     }
+}
 
-    private func notificationRow(_ item: NotificationItem) -> some View {
+private extension ProfileHubView {
+    func notificationRow(_ item: NotificationItem) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(item.title)

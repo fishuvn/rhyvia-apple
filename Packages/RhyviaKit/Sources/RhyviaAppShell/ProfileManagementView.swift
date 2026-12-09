@@ -2,6 +2,7 @@ import SwiftUI
 import RhyviaAuth
 import RhyviaCore
 import RhyviaDesignSystem
+import RhyviaNetworking
 
 public struct ProfileManagementView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -9,15 +10,24 @@ public struct ProfileManagementView: View {
     @State private var showDeleteConfirmation = false
     @State private var deleteInput = ""
     private let avatarUploadStore: MediaUploadStore?
+    private let isAuthConfigured: Bool
+    private let isSigningIn: Bool
+    private let onStartOAuthSignIn: ((OAuthProvider) -> Void)?
     private let currentSession: () -> StoredAuthSession?
 
     public init(
         store: ProfileAndAccountStore,
         avatarUploadStore: MediaUploadStore? = nil,
+        isAuthConfigured: Bool = false,
+        isSigningIn: Bool = false,
+        onStartOAuthSignIn: ((OAuthProvider) -> Void)? = nil,
         currentSession: @escaping () -> StoredAuthSession? = { nil }
     ) {
         self.store = store
         self.avatarUploadStore = avatarUploadStore
+        self.isAuthConfigured = isAuthConfigured
+        self.isSigningIn = isSigningIn
+        self.onStartOAuthSignIn = onStartOAuthSignIn
         self.currentSession = currentSession
     }
 
@@ -158,11 +168,11 @@ public struct ProfileManagementView: View {
                 .disabled(store.saveState == .saving || store.profile?.isBanned == true)
             }
         } else {
-            Section {
-                Text("Sign in to edit your profile, manage sessions, or request account deletion.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
+            GuestSignInSection(
+                isAuthConfigured: isAuthConfigured,
+                isSigningIn: isSigningIn,
+                onStartOAuthSignIn: onStartOAuthSignIn
+            )
         }
     }
 
@@ -216,6 +226,34 @@ public struct ProfileManagementView: View {
                     }
                     .disabled(!AccountDeletionContract.isConfirmationValid(deleteInput))
                 }
+            }
+        }
+    }
+}
+
+private struct GuestSignInSection: View {
+    let isAuthConfigured: Bool
+    let isSigningIn: Bool
+    let onStartOAuthSignIn: ((OAuthProvider) -> Void)?
+
+    var body: some View {
+        Section("Sign In") {
+            Text("Sign in to edit your profile, manage sessions, or request account deletion.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            if isAuthConfigured, let onStartOAuthSignIn {
+                Button(OAuthProvider.discord.label) {
+                    onStartOAuthSignIn(.discord)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isSigningIn)
+                Button(OAuthProvider.google.label) {
+                    onStartOAuthSignIn(.google)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isSigningIn)
+            } else {
+                StatusPill(label: "Sign-in is not configured in this build.", tone: .warning)
             }
         }
     }

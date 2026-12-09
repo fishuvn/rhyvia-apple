@@ -2,6 +2,7 @@ import AuthenticationServices
 import Foundation
 import Observation
 import RhyviaCore
+import RhyviaNetworking
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -63,7 +64,11 @@ public final class AuthSessionCoordinator {
     private let refresher: any AuthTokenRefresher
     private let codeExchanger: (any AuthCodeExchanging)?
     private let cacheWiper: any AccountCacheWiper
+    private let environment: RhyviaEnvironment?
     private let clock: @Sendable () -> TimeInterval
+    private var inFlightCodeTasks: [String: Task<AuthCallbackOutcome, Never>] = [:]
+    private var completedCodeOutcomes: [String: AuthCallbackOutcome] = [:]
+    private var completedCodeOrder: [String] = []
 
     public var currentSession: StoredAuthSession? {
         if case .authenticated(let session) = state {
@@ -77,12 +82,14 @@ public final class AuthSessionCoordinator {
         refresher: any AuthTokenRefresher,
         cacheWiper: any AccountCacheWiper,
         codeExchanger: (any AuthCodeExchanging)? = nil,
+        environment: RhyviaEnvironment? = nil,
         clock: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSince1970 }
     ) {
         self.tokenStore = tokenStore
         self.refresher = refresher
         self.codeExchanger = codeExchanger
         self.cacheWiper = cacheWiper
+        self.environment = environment
         self.clock = clock
     }
 
@@ -105,8 +112,27 @@ public final class AuthSessionCoordinator {
 
     public func beginPKCEFlow() async throws -> PKCEPair {
         let pair = PKCEHelper.generate()
-        try await tokenStore.savePendingPKCE(state: pair.state, codeVerifier: pair.codeVerifier)
+        try await tokenStore.savePendingPKCEAttempt(
+            PendingPKCEAttempt(
+                state: pair.state,
+                codeVerifier: pair.codeVerifier,
+                expiresAtEpochSec: clock() + Self.pkceTTLSeconds
+            )
+        )
         return pair
+    }
+
+    public func beginOAuthSignIn(
+        provider: OAuthProvider,
+        environment overrideEnvironment: RhyviaEnvironment? = nil
+    ) async throws -> URL? {
+        guard let resolvedEnv = overrideEnvironment ?? environment,
+              resolvedEnv.isSupabaseConfigured,
+              !resolvedEnv.oauthCallbackScheme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        let pair = try await beginPKCEFlow()
+        return resolvedEnv.supabaseOAuthAuthorizeURL(provider: provider, codeChallenge: pair.codeChallenge)
     }
 
     public func onSessionEstablished(_ session: StoredAuthSession) async throws {
@@ -131,7 +157,7 @@ public final class AuthSessionCoordinator {
             authErrorMessage = nil
             return .passwordRecovery(code: code)
         case .authorizationCode(let code, let callbackState):
-            return await completeAuthorizationCode(code: code, callbackState: callbackState)
+            return await completeAuthorizationCode(code: code, callbackState: callbackState, callbackURL: url)
         case .ignored:
             return .ignored
         }
@@ -149,26 +175,103 @@ public final class AuthSessionCoordinator {
         authErrorMessage = nil
         state = .guest
     }
+}
 
-    private func completeAuthorizationCode(
+private extension AuthSessionCoordinator {
+    static let pkceTTLSeconds: TimeInterval = 600
+    static let maxRecordedAuthCodes = 64
+
+    func completeAuthorizationCode(
         code: String,
-        callbackState: String?
+        callbackState: String?,
+        callbackURL: URL
     ) async -> AuthCallbackOutcome {
-        let codeVerifier: String?
-        if let callbackState {
-            codeVerifier = await tokenStore.consumePendingPKCE(state: callbackState)
-        } else {
-            codeVerifier = nil
+        if let cached = completedCodeOutcomes[code] {
+            return cached
+        }
+        if let existingTask = inFlightCodeTasks[code] {
+            return await existingTask.value
+        }
+
+        let task = Task<AuthCallbackOutcome, Never> { @MainActor in
+            await executeAuthorizationCodeExchange(
+                code: code,
+                callbackState: callbackState,
+                callbackURL: callbackURL
+            )
+        }
+        inFlightCodeTasks[code] = task
+        let outcome = await task.value
+        inFlightCodeTasks.removeValue(forKey: code)
+        return outcome
+    }
+
+    func executeAuthorizationCodeExchange(
+        code: String,
+        callbackState: String?,
+        callbackURL: URL
+    ) async -> AuthCallbackOutcome {
+        if let rejection = validateCallbackEnvelope(callbackState: callbackState, callbackURL: callbackURL) {
+            authErrorMessage = rejection.description
+            return .error(code: rejection.code, description: rejection.description)
+        }
+
+        let trimmedState = callbackState?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let codeVerifier = await tokenStore.consumePendingPKCEAttempt(
+            expectedState: trimmedState,
+            nowEpochSec: clock()
+        ), !codeVerifier.isEmpty else {
+            let message = "Sign-in state expired or did not match. Please start sign-in again."
+            authErrorMessage = message
+            return .error(code: "invalid_state", description: message)
         }
 
         guard let codeExchanger else {
             let message = "OAuth sign-in exchange is not configured in this build."
             authErrorMessage = message
-            return .error(code: "exchange_unavailable", description: message)
+            let outcome: AuthCallbackOutcome = .error(code: "exchange_unavailable", description: message)
+            recordCompletedCode(code, outcome: outcome)
+            return outcome
         }
 
+        let outcome = await runCodeExchange(code: code, codeVerifier: codeVerifier, exchanger: codeExchanger)
+        recordCompletedCode(code, outcome: outcome)
+        return outcome
+    }
+
+    func validateCallbackEnvelope(
+        callbackState: String?,
+        callbackURL: URL
+    ) -> (code: String, description: String)? {
+        if let callbackState, callbackState.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return (
+                code: "invalid_state",
+                description: "Sign-in state expired or did not match. Please start sign-in again."
+            )
+        }
+        if callbackState == nil {
+            guard let environment, AuthCallbackParser.isExactCallback(callbackURL, for: environment) else {
+                return (
+                    code: "invalid_callback",
+                    description: "Sign-in callback did not match this build environment."
+                )
+            }
+        } else if let environment, !AuthCallbackParser.isExactCallback(callbackURL, for: environment) {
+            return (
+                code: "invalid_callback",
+                description: "Sign-in callback did not match this build environment."
+            )
+        }
+        return nil
+    }
+
+    func runCodeExchange(
+        code: String,
+        codeVerifier: String,
+        exchanger: any AuthCodeExchanging
+    ) async -> AuthCallbackOutcome {
         do {
-            if let session = try await codeExchanger.exchangeCode(code: code, codeVerifier: codeVerifier) {
+            if let session = try await exchanger.exchangeCode(code: code, codeVerifier: codeVerifier) {
                 try await onSessionEstablished(session)
                 return .authenticated(session)
             }
@@ -179,6 +282,17 @@ public final class AuthSessionCoordinator {
             let message = error.localizedDescription
             authErrorMessage = message
             return .error(code: "exchange_failed", description: message)
+        }
+    }
+
+    func recordCompletedCode(_ code: String, outcome: AuthCallbackOutcome) {
+        if completedCodeOutcomes[code] == nil {
+            completedCodeOrder.append(code)
+        }
+        completedCodeOutcomes[code] = outcome
+        while completedCodeOrder.count > Self.maxRecordedAuthCodes {
+            let oldest = completedCodeOrder.removeFirst()
+            completedCodeOutcomes.removeValue(forKey: oldest)
         }
     }
 }

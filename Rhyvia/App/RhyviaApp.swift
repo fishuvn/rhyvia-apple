@@ -98,7 +98,8 @@ struct RhyviaApp: App {
                 tokenStore: KeychainTokenStore(),
                 refresher: authClient,
                 cacheWiper: AppAccountCacheWiper(),
-                codeExchanger: authClient
+                codeExchanger: authClient,
+                environment: env
             )
         )
 

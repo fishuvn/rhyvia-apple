@@ -59,6 +59,7 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
     @State private var venuePhotoUploadStore: MediaUploadStore
     @State private var avatarUploadStore: MediaUploadStore
     @State private var launchGateStore: LaunchGateStore
+    @State private var isLaunchingOAuth = false
     private let environment: RhyviaEnvironment
     private let appVersion: String
     private let pushActor: PushTokenLifecycleActor?
@@ -269,6 +270,10 @@ private extension AdaptiveRootView {
                 requestedSection: $navigationState.requestedProfileSection,
                 authErrorMessage: authCoordinator?.authErrorMessage,
                 onDismissAuthError: { authCoordinator?.clearAuthNotices() },
+                isSigningIn: isLaunchingOAuth,
+                onStartOAuthSignIn: { provider in
+                    Task { await startOAuthSignIn(provider: provider) }
+                },
                 currentSession: sessionProvider,
                 onOpenDeepLink: handleDeepLink
             )
@@ -288,6 +293,23 @@ private extension AdaptiveRootView {
             forumStore: forumStore,
             session: activeSession
         )
+    }
+
+    func startOAuthSignIn(provider: OAuthProvider) async {
+        guard let authCoordinator, !isLaunchingOAuth else { return }
+        isLaunchingOAuth = true
+        defer { isLaunchingOAuth = false }
+        guard let authorizeURL = try? await authCoordinator.beginOAuthSignIn(
+            provider: provider,
+            environment: environment
+        ) else { return }
+        let launcher = WebAuthSessionLauncher()
+        if let callbackURL = try? await launcher.start(
+            url: authorizeURL,
+            callbackScheme: environment.oauthCallbackScheme
+        ) {
+            _ = await authCoordinator.handleIncomingCallback(callbackURL)
+        }
     }
 
     func syncStoresForActiveSession() async {
