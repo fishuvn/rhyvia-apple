@@ -43,7 +43,7 @@ struct RhyviaAppTests {
     func verifiesYoutubeParityOnSimulator() {
         let url = YoutubeQueryBuilder.buildGameplaySearchURL(
             gameName: "maimai DX",
-            title: "?*:.?. o(???)o .?.:*?",
+            title: "☆*:.｡. o(≧▽≦)o .｡.:*☆",
             difficulty: "MASTER",
             chartType: "DX"
         )
