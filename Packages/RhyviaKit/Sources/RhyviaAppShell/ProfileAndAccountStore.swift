@@ -39,6 +39,7 @@ public final class ProfileAndAccountStore {
     private let onAccountMediaReset: (@MainActor () -> Void)?
     private let performLocalSignOut: @Sendable (StoredAuthSession?) async -> Void
     private let clock: @Sendable () -> Date
+    private var sessionGeneration: UInt64 = 0
 
     public init(
         profileRemote: any ProfileRemoteDataSource,
@@ -61,10 +62,12 @@ public final class ProfileAndAccountStore {
     public func syncSession(_ session: StoredAuthSession?) async {
         let validUID = validSession(session)?.userID
         if let prevUID = activeUserID, validUID != prevUID {
+            sessionGeneration &+= 1
             try? await cache?.wipeAccountScopedData()
             await clearMediaCaches()
             resetState(activeUserID: validUID)
         } else if activeUserID == nil, let validUID {
+            sessionGeneration &+= 1
             activeUserID = validUID
         }
     }
@@ -76,9 +79,11 @@ public final class ProfileAndAccountStore {
             loadError = AppError(code: .unauthenticated, message: "Sign in to view your profile.", retryable: false)
             return
         }
+        let generation = sessionGeneration
         isLoading = true
         loadError = nil
         let res = await profileRemote.fetchMyProfile(accessToken: valid.accessToken, userID: valid.userID)
+        guard sessionGeneration == generation else { return }
         switch res {
         case .success(let fetched):
             try? await cache?.saveAccountProfile(fetched, cachedAt: clock())
@@ -137,6 +142,7 @@ public final class ProfileAndAccountStore {
 
     /// Signs out locally (revoking push token and wiping Keychain + cached profile) without deleting server account.
     public func signOut(session: StoredAuthSession?) async {
+        sessionGeneration &+= 1
         accountActionState = .working
         await performLocalSignOut(session)
         try? await cache?.wipeAccountScopedData()

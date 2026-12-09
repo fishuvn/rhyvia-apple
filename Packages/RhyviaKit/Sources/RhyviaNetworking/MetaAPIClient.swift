@@ -252,6 +252,14 @@ public extension RhyviaEnvironment {
         ]
         return components.url
     }
+
+    func supabaseAuthLogoutURL(scope: String = "local") -> URL? {
+        guard isSupabaseConfigured else { return nil }
+        let base = supabaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        var components = URLComponents(string: "\(base)/auth/v1/logout")
+        components?.queryItems = [URLQueryItem(name: "scope", value: scope)]
+        return components?.url
+    }
 }
 
 public protocol HTTPDataLoader: Sendable {

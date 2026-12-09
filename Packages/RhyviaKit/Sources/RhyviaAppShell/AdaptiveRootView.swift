@@ -275,6 +275,7 @@ private extension AdaptiveRootView {
                     Task { await startOAuthSignIn(provider: provider) }
                 },
                 currentSession: sessionProvider,
+                resolveSession: resolveValidSession,
                 onOpenDeepLink: handleDeepLink
             )
         case .community:
@@ -312,11 +313,26 @@ private extension AdaptiveRootView {
         }
     }
 
+    func resolveValidSession() async -> StoredAuthSession? {
+        if let authCoordinator {
+            return await authCoordinator.ensureValidSession()
+        }
+        return activeSession
+    }
+
     func syncStoresForActiveSession() async {
-        let session = activeSession
+        let session: StoredAuthSession?
+        if let authCoordinator, authCoordinator.currentSession != nil {
+            session = await authCoordinator.ensureValidSession()
+        } else {
+            session = activeSession
+        }
         venuePhotoUploadStore.syncSession(session)
         avatarUploadStore.syncSession(session)
         forumStore.syncSession(session)
+        notificationsStore.syncSession(session)
+        contributionsStore.syncSession(session)
+        moderationStore.syncSession(session)
         await profileStore.syncSession(session)
         if let pushActor {
             _ = await pushActor.syncSession(session)
@@ -335,12 +351,16 @@ private extension AdaptiveRootView {
             accountRemote: deps.account,
             cache: cache,
             performLocalSignOut: { session in
-                if let pushActor {
-                    _ = await pushActor.cleanupBeforeSignOut(session: session)
-                }
                 if let authCoordinator {
-                    await authCoordinator.signOutLocally()
+                    await authCoordinator.signOut { captured in
+                        if let pushActor {
+                            _ = await pushActor.cleanupBeforeSignOut(session: captured)
+                        }
+                    }
                 } else {
+                    if let pushActor {
+                        _ = await pushActor.cleanupBeforeSignOut(session: session)
+                    }
                     await KeychainTokenStore().clearAll()
                 }
             },

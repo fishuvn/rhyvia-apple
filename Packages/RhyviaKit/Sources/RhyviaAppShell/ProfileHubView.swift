@@ -34,6 +34,7 @@ public struct ProfileHubView: View {
     private let isSigningIn: Bool
     private let onStartOAuthSignIn: ((OAuthProvider) -> Void)?
     let currentSession: () -> StoredAuthSession?
+    private let resolveSession: (@MainActor () async -> StoredAuthSession?)?
     private let onOpenDeepLink: (RhyviaDeepLink) -> Void
 
     public init(
@@ -51,6 +52,7 @@ public struct ProfileHubView: View {
         isSigningIn: Bool = false,
         onStartOAuthSignIn: ((OAuthProvider) -> Void)? = nil,
         currentSession: @escaping () -> StoredAuthSession? = { nil },
+        resolveSession: (@MainActor () async -> StoredAuthSession?)? = nil,
         onOpenDeepLink: @escaping (RhyviaDeepLink) -> Void = { _ in }
     ) {
         self.notificationsStore = notificationsStore
@@ -67,6 +69,7 @@ public struct ProfileHubView: View {
         self.isSigningIn = isSigningIn
         self.onStartOAuthSignIn = onStartOAuthSignIn
         self.currentSession = currentSession
+        self.resolveSession = resolveSession
         self.onOpenDeepLink = onOpenDeepLink
     }
 
@@ -92,7 +95,8 @@ public struct ProfileHubView: View {
                             isAuthConfigured: environment?.isSupabaseConfigured == true,
                             isSigningIn: isSigningIn,
                             onStartOAuthSignIn: onStartOAuthSignIn,
-                            currentSession: currentSession
+                            currentSession: currentSession,
+                            resolveSession: resolveSession
                         )
                     } else {
                         Text("Profile unavailable.").foregroundStyle(.secondary)
@@ -126,7 +130,7 @@ public struct ProfileHubView: View {
             if let pushActor {
                 pushSnapshot = await pushActor.refreshPermissionStatus()
             }
-            if let session = currentSession() {
+            if let session = await resolvedSession() {
                 await notificationsStore.loadInitial(session: session)
                 await notificationsStore.loadPreferences(session: session)
                 _ = await moderationStore?.refreshAuthority(session: session)
@@ -245,6 +249,11 @@ public struct ProfileHubView: View {
 }
 
 private extension ProfileHubView {
+    func resolvedSession() async -> StoredAuthSession? {
+        if let resolveSession { return await resolveSession() }
+        return currentSession()
+    }
+
     func notificationRow(_ item: NotificationItem) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {

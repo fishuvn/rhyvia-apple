@@ -99,7 +99,8 @@ struct RhyviaApp: App {
                 refresher: authClient,
                 cacheWiper: AppAccountCacheWiper(),
                 codeExchanger: authClient,
-                environment: env
+                environment: env,
+                sessionRevoker: authClient
             )
         )
 
@@ -140,13 +141,7 @@ struct RhyviaApp: App {
                 let coordinator = authCoordinator
                 appDelegate.onDeviceToken = { data in
                     Task {
-                        let session = await MainActor.run { coordinator.currentSession }
-                        let resolvedSession: StoredAuthSession?
-                        if let session {
-                            resolvedSession = session
-                        } else {
-                            resolvedSession = await KeychainTokenStore().readSession()
-                        }
+                        let resolvedSession = await coordinator.ensureValidSession()
                         _ = await actor.didReceiveAPNsDeviceToken(data, session: resolvedSession)
                     }
                 }

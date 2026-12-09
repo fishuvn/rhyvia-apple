@@ -25,18 +25,23 @@ public final class ModerationStore {
 
     let moderationRemote: any ModerationRemoteDataSource
     let profileRemote: any ProfileRemoteDataSource
+    private let clock: @Sendable () -> TimeInterval
+    private var sessionGeneration: UInt64 = 0
 
     public init(
         moderationRemote: any ModerationRemoteDataSource,
-        profileRemote: any ProfileRemoteDataSource
+        profileRemote: any ProfileRemoteDataSource,
+        clock: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSince1970 }
     ) {
         self.moderationRemote = moderationRemote
         self.profileRemote = profileRemote
+        self.clock = clock
     }
 
     public func syncSession(_ session: StoredAuthSession?) {
-        let nextUser = session?.userID
+        let nextUser = validSession(session)?.userID
         if activeUserID != nextUser {
+            sessionGeneration &+= 1
             activeUserID = nextUser
             accountSafety = AccountSafetyCapabilities()
             clearModerationQueues()
@@ -56,13 +61,15 @@ public final class ModerationStore {
     @discardableResult
     public func refreshAuthority(session: StoredAuthSession?) async -> AccountSafetyCapabilities {
         syncSession(session)
-        guard let session else {
+        guard let valid = validSession(session) else {
             accountSafety = AccountSafetyCapabilities()
             isCheckingAuthority = false
             return accountSafety
         }
+        let generation = sessionGeneration
         isCheckingAuthority = true
-        let outcome = await profileRemote.fetchMyProfile(accessToken: session.accessToken, userID: session.userID)
+        let outcome = await profileRemote.fetchMyProfile(accessToken: valid.accessToken, userID: valid.userID)
+        guard sessionGeneration == generation else { return accountSafety }
         let safety: AccountSafetyCapabilities
         switch outcome {
         case .success(let profile):
@@ -83,23 +90,26 @@ public final class ModerationStore {
     }
 
     public func loadQueues(session: StoredAuthSession?) async {
-        let safety = await refreshAuthority(session: session)
-        guard let session, safety.canAccessModeration else {
-            let code: CanonicalErrorCode = safety.isBanned ? .suspended : .forbidden
+        let valid = validSession(session)
+        let safety = await refreshAuthority(session: valid)
+        guard let valid, safety.canAccessModeration else {
+            let code: CanonicalErrorCode = valid == nil ? .unauthenticated : (safety.isBanned ? .suspended : .forbidden)
             let msg = safety.restrictionBanner ?? "Moderator or admin permissions are required to view queues."
             isLoadingQueues = false
             queueError = AppError(code: code, message: msg, retryable: false)
             return
         }
+        let generation = sessionGeneration
         isLoadingQueues = true
         queueError = nil
         permissionRevokedBanner = nil
 
-        async let venuesTask = moderationRemote.fetchOpenVenueRequests(accessToken: session.accessToken, limit: 50)
-        async let reportsTask = moderationRemote.fetchOpenProblemReports(accessToken: session.accessToken, limit: 50)
-        async let flagsTask = moderationRemote.fetchOpenContentFlags(accessToken: session.accessToken, limit: 50)
-        async let auditTask = moderationRemote.fetchModerationAuditHistory(accessToken: session.accessToken, limit: 25)
+        async let venuesTask = moderationRemote.fetchOpenVenueRequests(accessToken: valid.accessToken, limit: 50)
+        async let reportsTask = moderationRemote.fetchOpenProblemReports(accessToken: valid.accessToken, limit: 50)
+        async let flagsTask = moderationRemote.fetchOpenContentFlags(accessToken: valid.accessToken, limit: 50)
+        async let auditTask = moderationRemote.fetchModerationAuditHistory(accessToken: valid.accessToken, limit: 25)
         let (venuesRes, reportsRes, flagsRes, auditRes) = await (venuesTask, reportsTask, flagsTask, auditTask)
+        guard sessionGeneration == generation else { return }
 
         if case .failure(let err) = venuesRes {
             finishQueueFailure(err)
@@ -373,6 +383,15 @@ private extension ModerationStore {
             )
             clearModerationQueues()
             permissionRevokedBanner = "Moderator permissions were revoked or expired. Moderation queues cleared."
+        } else if err.code == .unauthenticated {
+            accountSafety = AccountSafetyCapabilities()
+            clearModerationQueues()
+            permissionRevokedBanner = "Your session expired. Sign in again to continue."
         }
+    }
+
+    func validSession(_ session: StoredAuthSession?) -> StoredAuthSession? {
+        guard let session, !session.isExpired(nowEpochSec: clock()) else { return nil }
+        return session
     }
 }

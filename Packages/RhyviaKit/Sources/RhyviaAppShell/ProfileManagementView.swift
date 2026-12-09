@@ -14,6 +14,7 @@ public struct ProfileManagementView: View {
     private let isSigningIn: Bool
     private let onStartOAuthSignIn: ((OAuthProvider) -> Void)?
     private let currentSession: () -> StoredAuthSession?
+    private let resolveSession: (@MainActor () async -> StoredAuthSession?)?
 
     public init(
         store: ProfileAndAccountStore,
@@ -21,7 +22,8 @@ public struct ProfileManagementView: View {
         isAuthConfigured: Bool = false,
         isSigningIn: Bool = false,
         onStartOAuthSignIn: ((OAuthProvider) -> Void)? = nil,
-        currentSession: @escaping () -> StoredAuthSession? = { nil }
+        currentSession: @escaping () -> StoredAuthSession? = { nil },
+        resolveSession: (@MainActor () async -> StoredAuthSession?)? = nil
     ) {
         self.store = store
         self.avatarUploadStore = avatarUploadStore
@@ -29,6 +31,7 @@ public struct ProfileManagementView: View {
         self.isSigningIn = isSigningIn
         self.onStartOAuthSignIn = onStartOAuthSignIn
         self.currentSession = currentSession
+        self.resolveSession = resolveSession
     }
 
     public var body: some View {
@@ -45,7 +48,8 @@ public struct ProfileManagementView: View {
             deleteConfirmationSheet
         }
         .task(id: currentSession()?.userID ?? "guest") {
-            if let session = currentSession(), store.profile == nil || store.activeUserID != session.userID {
+            if let session = await resolvedSession(),
+               store.profile == nil || store.activeUserID != session.userID {
                 await store.loadProfile(session: session)
             }
         }
@@ -120,7 +124,7 @@ public struct ProfileManagementView: View {
             Section {
                 StatusPill(label: err.message, tone: .warning)
                 Button("Retry") {
-                    Task { await store.loadProfile(session: currentSession()) }
+                    Task { await store.loadProfile(session: await resolvedSession()) }
                 }
             }
         } else if let draft = store.draft {
@@ -163,7 +167,7 @@ public struct ProfileManagementView: View {
                     StatusPill(label: err.message, tone: .critical)
                 }
                 Button(store.saveState == .saving ? "Saving..." : "Save Profile") {
-                    Task { _ = await store.saveProfile(session: currentSession()) }
+                    Task { _ = await store.saveProfile(session: await resolvedSession()) }
                 }
                 .disabled(store.saveState == .saving || store.profile?.isBanned == true)
             }
@@ -222,12 +226,19 @@ public struct ProfileManagementView: View {
                     Button("Confirm Delete", role: .destructive) {
                         let text = deleteInput
                         showDeleteConfirmation = false
-                        Task { _ = await store.deleteAccount(session: currentSession(), confirmationText: text) }
+                        Task { _ = await store.deleteAccount(session: await resolvedSession(), confirmationText: text) }
                     }
                     .disabled(!AccountDeletionContract.isConfirmationValid(deleteInput))
                 }
             }
         }
+    }
+}
+
+private extension ProfileManagementView {
+    func resolvedSession() async -> StoredAuthSession? {
+        if let resolveSession { return await resolveSession() }
+        return currentSession()
     }
 }
 
