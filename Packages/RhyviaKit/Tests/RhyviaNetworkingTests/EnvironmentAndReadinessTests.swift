@@ -22,7 +22,7 @@ struct EnvironmentAndReadinessTests {
 
         let configured = RhyviaEnvironment(
             name: "prod",
-            webOrigin: "https://rhyvia.app",
+            webOrigin: "https://rhyvia.fishu.io.vn",
             supabaseURL: "https://prod.supabase.co",
             supabaseAnonKey: "anon",
             oauthCallbackScheme: "rhyvia",
@@ -51,7 +51,7 @@ struct EnvironmentAndReadinessTests {
 
         let prodEntitled = RhyviaEnvironment(
             name: "prod",
-            webOrigin: "https://rhyvia.app",
+            webOrigin: "https://rhyvia.fishu.io.vn",
             supabaseURL: "https://prod.supabase.co",
             supabaseAnonKey: "anon",
             oauthCallbackScheme: "rhyvia",

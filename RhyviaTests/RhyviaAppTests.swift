@@ -17,7 +17,7 @@ struct RhyviaAppTests {
 
     @Test("Parses Universal Link OAuth callback on iOS/iPadOS")
     func parsesUniversalLinkCallback() throws {
-        let url = try #require(URL(string: "https://rhyvia.app/auth/callback?code=sim1&state=st1"))
+        let url = try #require(URL(string: "https://rhyvia.fishu.io.vn/auth/callback?code=sim1&state=st1"))
         #expect(AuthCallbackParser.parse(url) == .authorizationCode(code: "sim1", state: "st1"))
     }
 
@@ -25,7 +25,7 @@ struct RhyviaAppTests {
     func evaluatesVersionGate() {
         let meta = MobileMetaResponse(
             apiVersion: 1,
-            canonicalDomain: "https://rhyvia.app",
+            canonicalDomain: "https://rhyvia.fishu.io.vn",
             configured: true,
             minVersion: MobileMetaResponse.VersionThreshold(androidVersionCode: 1, iosBuild: 1),
             recommendedVersion: MobileMetaResponse.VersionThreshold(androidVersionCode: 1, iosBuild: 1),
@@ -43,7 +43,7 @@ struct RhyviaAppTests {
     func verifiesYoutubeParityOnSimulator() {
         let url = YoutubeQueryBuilder.buildGameplaySearchURL(
             gameName: "maimai DX",
-            title: "☆*:.｡. o(≧▽≦)o .｡.:*☆",
+            title: "?*:.?. o(???)o .?.:*?",
             difficulty: "MASTER",
             chartType: "DX"
         )
@@ -107,7 +107,7 @@ struct RhyviaAppTests {
     func hostsVenueDiscoveryAndMapLibreOnSimulator() {
         let env = RhyviaEnvironment(
             name: "sim-test",
-            webOrigin: "https://rhyvia.app",
+            webOrigin: "https://rhyvia.fishu.io.vn",
             supabaseURL: "",
             supabaseAnonKey: "",
             oauthCallbackScheme: "rhyvia"

@@ -45,7 +45,7 @@ public struct RhyviaEnvironment: Equatable, Sendable {
         }
         return RhyviaEnvironment(
             name: envName,
-            webOrigin: stringValue(forKey: "RhyviaWebOrigin", in: bundle) ?? "https://rhyvia.app",
+            webOrigin: stringValue(forKey: "RhyviaWebOrigin", in: bundle) ?? "https://rhyvia.fishu.io.vn",
             supabaseURL: stringValue(forKey: "RhyviaSupabaseURL", in: bundle) ?? "",
             supabaseAnonKey: stringValue(forKey: "RhyviaSupabaseAnonKey", in: bundle) ?? "",
             oauthCallbackScheme: stringValue(forKey: "RhyviaOAuthScheme", in: bundle) ?? "rhyvia",

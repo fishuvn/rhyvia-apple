@@ -27,7 +27,7 @@ private actor MockHTTPDataLoader: HTTPDataLoader {
 struct MetaAPIClientTests {
     private let env = RhyviaEnvironment(
         name: "staging",
-        webOrigin: "https://staging.rhyvia.app",
+        webOrigin: "https://rhyvia-staging.vercel.app",
         supabaseURL: "",
         supabaseAnonKey: "",
         oauthCallbackScheme: "rhyvia-staging"
@@ -50,7 +50,7 @@ struct MetaAPIClientTests {
 
         let meta = try result.get()
         #expect(meta.apiVersion == 1)
-        #expect(meta.canonicalDomain == "https://rhyvia.app")
+        #expect(meta.canonicalDomain == "https://rhyvia.fishu.io.vn")
         #expect(meta.featureFlags.notificationsEnabled == true)
         #expect(meta.mapStyles.dark.contains("openfreemap.org"))
     }

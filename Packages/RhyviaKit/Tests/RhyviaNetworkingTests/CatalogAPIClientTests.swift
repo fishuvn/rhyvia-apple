@@ -39,7 +39,7 @@ private actor SequencedHTTPDataLoader: HTTPDataLoader {
 struct CatalogAPIClientTests {
     private let env = RhyviaEnvironment(
         name: "staging",
-        webOrigin: "https://staging.rhyvia.app",
+        webOrigin: "https://rhyvia-staging.vercel.app",
         supabaseURL: "https://example.supabase.co",
         supabaseAnonKey: "public-anon-test-key",
         oauthCallbackScheme: "rhyvia-staging"

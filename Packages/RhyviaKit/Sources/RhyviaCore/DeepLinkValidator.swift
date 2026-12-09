@@ -14,9 +14,7 @@ public enum DeepLinkValidator {
     private static let maxPathLength = 256
     private static let allowedProfileTabs: Set<String> = ["contributions", "security", "notifications"]
     public static let allowedUniversalLinkHosts: Set<String> = [
-        "rhyvia.app",
-        "www.rhyvia.app",
-        "staging.rhyvia.app",
+        "rhyvia.fishu.io.vn",
         "rhyvia-staging.vercel.app"
     ]
 

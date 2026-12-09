@@ -1,8 +1,8 @@
-// Public non-secret Production configuration (canonical domain: https://rhyvia.app)
+// Public non-secret Production configuration (canonical domain: https://rhyvia.fishu.io.vn)
 // Provisional bundle ID: verify Apple Developer Portal ownership before registering.
 PRODUCT_BUNDLE_IDENTIFIER = app.rhyvia.apple
 RHYVIA_ENV_NAME = prod
-RHYVIA_WEB_ORIGIN = https:/$()/rhyvia.app
+RHYVIA_WEB_ORIGIN = https:/$()/rhyvia.fishu.io.vn
 RHYVIA_SUPABASE_URL =
 RHYVIA_SUPABASE_ANON_KEY =
 RHYVIA_OAUTH_SCHEME = rhyvia
