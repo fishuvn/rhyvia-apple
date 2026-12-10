@@ -58,6 +58,7 @@ public struct VenueDiscoveryView<MapCanvas: View>: View {
                 iPhoneCompactBody
             }
         }
+        .modifier(HiddenNavigationBarOnIOSModifier())
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .background {
                 store.handleSceneDidBecomeBackground()
@@ -288,6 +289,16 @@ private struct VenueMapOverlayControls: View {
         .buttonStyle(.bordered)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
         .accessibilityLabel("Return map to my location")
+    }
+}
+
+private struct HiddenNavigationBarOnIOSModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.toolbar(.hidden, for: .navigationBar)
+        #else
+        content
+        #endif
     }
 }
 

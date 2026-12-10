@@ -18,6 +18,7 @@ public struct SongsBrowserView: View {
     private let store: CatalogFeatureStore
     @State private var searchDraft = ""
     @State private var activeSheet: SongsSheetRoute?
+    @State private var showGamesDirectory = false
 
     public init(store: CatalogFeatureStore) {
         self.store = store
@@ -29,8 +30,14 @@ public struct SongsBrowserView: View {
             Divider()
             contentBody
         }
-        .navigationTitle("Song & Chart DB")
+        .navigationTitle("Songs")
         .searchable(text: $searchDraft, prompt: "Search songs, artists, or genres")
+        .navigationDestination(isPresented: $showGamesDirectory) {
+            GamesDirectoryView(store: store) { game in
+                showGamesDirectory = false
+                Task { await store.openGameSongs(slug: game.slug) }
+            }
+        }
         .onSubmit(of: .search) {
             var next = store.songQuery
             next.query = searchDraft
@@ -66,36 +73,10 @@ public struct SongsBrowserView: View {
     private var sortAndFilterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                browseGamesChip
                 ForEach(SongSortOption.allCases) { option in
-                    let selected = store.songQuery.sort == option
-                    Button {
-                        Task {
-                            await store.updateSongFilters(
-                                SongFilterUpdate(
-                                    gameSlug: store.songQuery.gameSlug,
-                                    genre: store.songQuery.genre,
-                                    difficulty: store.songQuery.difficulty,
-                                    minLevel: store.songQuery.minLevel,
-                                    maxLevel: store.songQuery.maxLevel,
-                                    version: store.songQuery.version,
-                                    sort: option
-                                )
-                            )
-                        }
-                    } label: {
-                        Text(option.displayLabel)
-                            .font(.caption.weight(.medium))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(
-                                selected ? RhyviaColor.terracotta.opacity(0.2) : Color.secondary.opacity(0.1),
-                                in: Capsule()
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    sortOptionChip(option)
                 }
-
                 if let gameSlug = store.songQuery.gameSlug {
                     StatusPill(label: "Game: \(gameSlug)", tone: .healthy)
                 }
@@ -115,6 +96,50 @@ public struct SongsBrowserView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
         }
+    }
+
+    private var browseGamesChip: some View {
+        Button {
+            showGamesDirectory = true
+        } label: {
+            Label("Browse Games", systemImage: "gamecontroller")
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(RhyviaColor.terracotta.opacity(0.16), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Browse Games")
+    }
+
+    private func sortOptionChip(_ option: SongSortOption) -> some View {
+        let selected = store.songQuery.sort == option
+        return Button {
+            Task {
+                await store.updateSongFilters(
+                    SongFilterUpdate(
+                        gameSlug: store.songQuery.gameSlug,
+                        genre: store.songQuery.genre,
+                        difficulty: store.songQuery.difficulty,
+                        minLevel: store.songQuery.minLevel,
+                        maxLevel: store.songQuery.maxLevel,
+                        version: store.songQuery.version,
+                        sort: option
+                    )
+                )
+            }
+        } label: {
+            Text(option.displayLabel)
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    selected ? RhyviaColor.terracotta.opacity(0.2) : Color.secondary.opacity(0.1),
+                    in: Capsule()
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder

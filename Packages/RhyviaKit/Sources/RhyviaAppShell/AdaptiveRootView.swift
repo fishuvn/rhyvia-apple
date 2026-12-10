@@ -7,7 +7,6 @@ import RhyviaPersistence
 
 public enum TopLevelDestination: String, CaseIterable, Identifiable, Sendable {
     case map
-    case games
     case songs
     case community
     case profile
@@ -17,7 +16,6 @@ public enum TopLevelDestination: String, CaseIterable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .map: "Map"
-        case .games: "Games"
         case .songs: "Songs"
         case .community: "Community"
         case .profile: "Profile"
@@ -27,7 +25,6 @@ public enum TopLevelDestination: String, CaseIterable, Identifiable, Sendable {
     public var symbolName: String {
         switch self {
         case .map: "map"
-        case .games: "gamecontroller"
         case .songs: "music.note.list"
         case .community: "bubble.left.and.bubble.right"
         case .profile: "person.crop.circle"
@@ -37,7 +34,7 @@ public enum TopLevelDestination: String, CaseIterable, Identifiable, Sendable {
     public var milestoneTarget: String {
         switch self {
         case .map: "M3"
-        case .games, .songs: "M2"
+        case .songs: "M2"
         case .community, .profile: "M5"
         }
     }
@@ -149,18 +146,10 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
             if launchGateStore.isBlocking {
                 LaunchGateBlockingOverlayView(store: launchGateStore)
             } else {
-                VStack(spacing: 0) {
-                    LaunchGateBannerView(store: launchGateStore)
-                    #if os(iOS)
-                    if sizeClass == .regular {
-                        iPadSplitShell
-                    } else {
-                        iPhoneTabShell
+                rootShell
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        LaunchGateBannerView(store: launchGateStore)
                     }
-                    #else
-                    iPadSplitShell
-                    #endif
-                }
             }
         }
         .tint(RhyviaColor.terracotta)
@@ -192,6 +181,19 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
                 await catalogStore.loadGames(forceRefresh: false)
             }
         }
+    }
+
+    @ViewBuilder
+    private var rootShell: some View {
+        #if os(iOS)
+        if sizeClass == .regular {
+            iPadSplitShell
+        } else {
+            iPhoneTabShell
+        }
+        #else
+        iPadSplitShell
+        #endif
     }
 
     private var iPhoneTabShell: some View {
@@ -250,11 +252,6 @@ private extension AdaptiveRootView {
                 currentSession: sessionProvider,
                 mapCanvas: mapCanvas
             )
-        case .games:
-            GamesDirectoryView(store: catalogStore) { game in
-                navigationState.selectedDestination = .songs
-                Task { await catalogStore.openGameSongs(slug: game.slug) }
-            }
         case .songs:
             SongsBrowserView(store: catalogStore)
         case .profile:

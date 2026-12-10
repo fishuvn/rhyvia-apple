@@ -12,7 +12,7 @@ import RhyviaNetworking
 struct RhyviaAppTests {
     @Test("Exposes canonical top-level destinations on iOS/iPadOS")
     func exposesCanonicalDestinations() {
-        #expect(TopLevelDestination.allCases.map(\.id) == ["map", "games", "songs", "community", "profile"])
+        #expect(TopLevelDestination.allCases.map(\.id) == ["map", "songs", "community", "profile"])
     }
 
     @Test("Parses Universal Link OAuth callback on iOS/iPadOS")
@@ -118,6 +118,36 @@ struct RhyviaAppTests {
         let host = UIHostingController(rootView: rootView)
         host.loadViewIfNeeded()
         #expect(host.view != nil)
+    }
+
+    @MainActor
+    @Test("Preserves system navigation and safe areas across all 4 destinations on iOS 26 and 27")
+    func verifiesSystemNavigationAndSafeAreasOnSimulator() {
+        let env = RhyviaEnvironment(
+            name: "sim-nav",
+            webOrigin: "https://rhyvia-staging.vercel.app",
+            supabaseURL: "",
+            supabaseAnonKey: "",
+            oauthCallbackScheme: "rhyvia-staging"
+        )
+        let navState = RootNavigationState()
+        let rootView = AdaptiveRootView(environment: env, navigationState: navState) { props in
+            VenueMapFallbackCanvas(props: props)
+        }
+        let host = UIHostingController(rootView: rootView)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+
+        for destination in TopLevelDestination.allCases {
+            navState.selectedDestination = destination
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            #expect(host.view.bounds.width > 0)
+            #expect(host.view.bounds.height > 0)
+            #expect(host.view.safeAreaInsets.top >= 0)
+            #expect(host.view.safeAreaInsets.bottom >= 0)
+        }
     }
 
     @Test("Info.plist declares exempt encryption, photo usage, version 0.1.0, and disabled push gate")

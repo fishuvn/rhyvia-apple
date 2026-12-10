@@ -66,7 +66,7 @@ public struct GamesDirectoryView: View {
                 }
             }
         }
-        .navigationTitle("Games Directory")
+        .navigationTitle("Browse Games")
         .searchable(text: searchBinding, prompt: "Search games or publishers")
         .toolbar {
             ToolbarItem(placement: .automatic) {
