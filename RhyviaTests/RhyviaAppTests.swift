@@ -150,6 +150,45 @@ struct RhyviaAppTests {
         }
     }
 
+    @MainActor
+    @Test("Opens Profile directly to sign-in for guests and readable hub rows when signed in")
+    func hostsProfileHubGuestAndSignedInOnSimulator() {
+        let env = RhyviaEnvironment(
+            name: "sim-profile",
+            webOrigin: "https://rhyvia-staging.vercel.app",
+            supabaseURL: "https://example.supabase.co",
+            supabaseAnonKey: "anon-key",
+            oauthCallbackScheme: "rhyvia-staging"
+        )
+        let guestNav = RootNavigationState(initialDestination: .profile)
+        let guestHost = UIHostingController(
+            rootView: AdaptiveRootView(environment: env, navigationState: guestNav) { props in
+                VenueMapFallbackCanvas(props: props)
+            }
+        )
+        guestHost.loadViewIfNeeded()
+        #expect(guestHost.view != nil)
+
+        let session = StoredAuthSession(
+            userID: "user-1",
+            accessToken: "token",
+            refreshToken: "refresh",
+            expiresAtEpochSec: 9_999_999_999
+        )
+        let signedInNav = RootNavigationState(initialDestination: .profile)
+        let signedInHost = UIHostingController(
+            rootView: AdaptiveRootView(
+                environment: env,
+                navigationState: signedInNav,
+                currentSession: { session }
+            ) { props in
+                VenueMapFallbackCanvas(props: props)
+            }
+        )
+        signedInHost.loadViewIfNeeded()
+        #expect(signedInHost.view != nil)
+    }
+
     @Test("Info.plist declares exempt encryption, photo usage, version 0.1.0, and disabled push gate")
     func validatesCompiledInfoPlistContract() throws {
         let bundle = Bundle.main

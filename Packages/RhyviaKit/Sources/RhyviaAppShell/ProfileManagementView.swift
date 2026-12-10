@@ -242,14 +242,14 @@ private extension ProfileManagementView {
     }
 }
 
-private struct GuestSignInSection: View {
+struct GuestSignInSection: View {
     let isAuthConfigured: Bool
     let isSigningIn: Bool
     let onStartOAuthSignIn: ((OAuthProvider) -> Void)?
 
     var body: some View {
         Section("Sign In") {
-            Text("Sign in to edit your profile, manage sessions, or request account deletion.")
+            Text("Sign in to view your inbox, manage preferences, submit arcade updates, and edit your profile.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if isAuthConfigured, let onStartOAuthSignIn {
