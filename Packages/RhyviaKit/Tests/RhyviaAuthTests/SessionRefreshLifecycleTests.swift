@@ -50,7 +50,13 @@ private actor ControlledAuthHTTPLoader: HTTPDataLoader {
     private let gateRefresh: Bool
     private let gateLogout: Bool
     private var refreshGate: CheckedContinuation<Void, Never>?
+    private var refreshEnteredGate: CheckedContinuation<Void, Never>?
+    private var refreshEntered = false
+    private var refreshReleased = false
     private var logoutGate: CheckedContinuation<Void, Never>?
+    private var logoutEnteredGate: CheckedContinuation<Void, Never>?
+    private var logoutEntered = false
+    private var logoutReleased = false
 
     init(
         statusCode: Int = 200,
@@ -66,12 +72,24 @@ private actor ControlledAuthHTTPLoader: HTTPDataLoader {
         self.gateLogout = gateLogout
     }
 
+    func waitUntilRefreshEntered() async {
+        if refreshEntered { return }
+        await withCheckedContinuation { continuation in refreshEnteredGate = continuation }
+    }
+
     func releaseRefresh() {
+        refreshReleased = true
         refreshGate?.resume()
         refreshGate = nil
     }
 
+    func waitUntilLogoutEntered() async {
+        if logoutEntered { return }
+        await withCheckedContinuation { continuation in logoutEnteredGate = continuation }
+    }
+
     func releaseLogout() {
+        logoutReleased = true
         logoutGate?.resume()
         logoutGate = nil
     }
@@ -81,14 +99,24 @@ private actor ControlledAuthHTTPLoader: HTTPDataLoader {
         if url.path.hasSuffix("/auth/v1/logout") {
             logoutRequests.append(request)
             if gateLogout {
-                await withCheckedContinuation { continuation in logoutGate = continuation }
+                logoutEntered = true
+                logoutEnteredGate?.resume()
+                logoutEnteredGate = nil
+                if !logoutReleased {
+                    await withCheckedContinuation { continuation in logoutGate = continuation }
+                }
             }
             let resp = HTTPURLResponse(url: url, statusCode: 204, httpVersion: nil, headerFields: nil)
             return (Data(), resp ?? URLResponse())
         }
         refreshCalls += 1
         if gateRefresh {
-            await withCheckedContinuation { continuation in refreshGate = continuation }
+            refreshEntered = true
+            refreshEnteredGate?.resume()
+            refreshEnteredGate = nil
+            if !refreshReleased {
+                await withCheckedContinuation { continuation in refreshGate = continuation }
+            }
         }
         if throwURLError { throw URLError(.notConnectedToInternet) }
         let resp = HTTPURLResponse(
@@ -148,7 +176,7 @@ struct SessionRefreshLifecycleTests {
         )
 
         let tasks = (0..<5).map { _ in Task { await coordinator.ensureValidSession() } }
-        await Task.yield()
+        await loader.waitUntilRefreshEntered()
         await Task.yield()
         await loader.releaseRefresh()
 
@@ -264,12 +292,10 @@ struct SessionRefreshLifecycleTests {
         )
 
         let lateRefresh = Task { await coordinator.ensureValidSession() }
-        await Task.yield()
-        await Task.yield()
+        await loader.waitUntilRefreshEntered()
 
         let signOutTask = Task { await coordinator.signOut() }
-        await Task.yield()
-        await Task.yield()
+        await loader.waitUntilLogoutEntered()
 
         #expect(coordinator.state == .guest)
         #expect(await store.session == nil)

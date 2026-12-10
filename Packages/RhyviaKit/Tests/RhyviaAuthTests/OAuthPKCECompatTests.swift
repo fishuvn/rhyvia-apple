@@ -58,6 +58,9 @@ private actor CountingCodeExchanger: AuthTokenRefresher, AuthCodeExchanging {
     private(set) var receivedVerifiers: [String?] = []
     private let sessionToReturn: StoredAuthSession
     private var gateContinuation: CheckedContinuation<Void, Never>?
+    private var gateEnteredContinuation: CheckedContinuation<Void, Never>?
+    private var gateEntered = false
+    private var gateReleased = false
     private let shouldGateFirstCall: Bool
 
     init(sessionToReturn: StoredAuthSession, shouldGateFirstCall: Bool = false) {
@@ -73,14 +76,27 @@ private actor CountingCodeExchanger: AuthTokenRefresher, AuthCodeExchanging {
         exchangeCount += 1
         receivedVerifiers.append(codeVerifier)
         if shouldGateFirstCall && exchangeCount == 1 {
-            await withCheckedContinuation { continuation in
-                gateContinuation = continuation
+            gateEntered = true
+            gateEnteredContinuation?.resume()
+            gateEnteredContinuation = nil
+            if !gateReleased {
+                await withCheckedContinuation { continuation in
+                    gateContinuation = continuation
+                }
             }
         }
         return sessionToReturn
     }
 
+    func waitUntilGateEntered() async {
+        if gateEntered { return }
+        await withCheckedContinuation { continuation in
+            gateEnteredContinuation = continuation
+        }
+    }
+
     func releaseGate() {
+        gateReleased = true
         gateContinuation?.resume()
         gateContinuation = nil
     }
@@ -259,8 +275,8 @@ struct OAuthPKCECompatTests {
         _ = try await coordinator.beginOAuthSignIn(provider: .google)
         let duplicateURL = try #require(URL(string: "rhyvia-staging://auth/callback?code=dup-code"))
         let firstTask = Task { await coordinator.handleIncomingCallback(duplicateURL) }
+        await exchanger.waitUntilGateEntered()
         let secondTask = Task { await coordinator.handleIncomingCallback(duplicateURL) }
-        await Task.yield()
         await Task.yield()
         await exchanger.releaseGate()
 

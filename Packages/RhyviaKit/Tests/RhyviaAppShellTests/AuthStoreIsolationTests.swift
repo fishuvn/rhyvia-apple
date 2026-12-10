@@ -8,12 +8,21 @@ import Testing
 private actor GatedNotificationRemote: NotificationRemoteDataSource {
     private let item: NotificationItem
     private var gate: CheckedContinuation<Void, Never>?
+    private var enteredGate: CheckedContinuation<Void, Never>?
+    private var entered = false
+    private var released = false
 
     init(item: NotificationItem) {
         self.item = item
     }
 
+    func waitUntilEntered() async {
+        if entered { return }
+        await withCheckedContinuation { continuation in enteredGate = continuation }
+    }
+
     func release() {
+        released = true
         gate?.resume()
         gate = nil
     }
@@ -35,7 +44,12 @@ private actor GatedNotificationRemote: NotificationRemoteDataSource {
         offset: Int,
         unreadOnly: Bool
     ) async -> Result<[NotificationItem], AppError> {
-        await withCheckedContinuation { continuation in gate = continuation }
+        entered = true
+        enteredGate?.resume()
+        enteredGate = nil
+        if !released {
+            await withCheckedContinuation { continuation in gate = continuation }
+        }
         return .success([item])
     }
 
@@ -62,20 +76,34 @@ private actor GatedProfileRemote: ProfileRemoteDataSource, AccountLifecycleRemot
     private let profile: UserProfile
     private let shouldGate: Bool
     private var gate: CheckedContinuation<Void, Never>?
+    private var enteredGate: CheckedContinuation<Void, Never>?
+    private var entered = false
+    private var released = false
 
     init(profile: UserProfile, shouldGate: Bool = false) {
         self.profile = profile
         self.shouldGate = shouldGate
     }
 
+    func waitUntilEntered() async {
+        if entered { return }
+        await withCheckedContinuation { continuation in enteredGate = continuation }
+    }
+
     func release() {
+        released = true
         gate?.resume()
         gate = nil
     }
 
     func fetchMyProfile(accessToken: String, userID: String) async -> Result<UserProfile, AppError> {
         if shouldGate {
-            await withCheckedContinuation { continuation in gate = continuation }
+            entered = true
+            enteredGate?.resume()
+            enteredGate = nil
+            if !released {
+                await withCheckedContinuation { continuation in gate = continuation }
+            }
         }
         return .success(profile)
     }
@@ -199,8 +227,7 @@ struct AuthStoreIsolationTests {
         let store = NotificationsStore(remote: remote, clock: { 1_000 })
 
         let loadTask = Task { await store.loadInitial(session: userA) }
-        await Task.yield()
-        await Task.yield()
+        await remote.waitUntilEntered()
 
         store.syncSession(nil)
         #expect(store.activeUserID == nil)
@@ -233,8 +260,7 @@ struct AuthStoreIsolationTests {
         )
 
         let loadTask = Task { await store.loadProfile(session: userA) }
-        await Task.yield()
-        await Task.yield()
+        await remote.waitUntilEntered()
 
         await store.syncSession(userB)
         await remote.release()
