@@ -242,9 +242,8 @@ public struct VenueAPIClient: VenueRemoteDataSource, Sendable {
     }
 
     private func mapHTTPError(http: HTTPURLResponse, data: Data, resourceLabel: String) -> AppError {
-        let envelope = try? JSONDecoder().decode(APIErrorEnvelope.self, from: data)
-        let message = envelope?.message.flatMap { $0.isEmpty ? nil : $0 }
-            ?? envelope?.error.flatMap { $0.isEmpty ? nil : $0 }
+        let parsed = NextAPIErrorParser.parse(data)
+        let message = parsed?.message
             ?? "Failed to load \(resourceLabel) (HTTP \(http.statusCode))."
 
         switch http.statusCode {

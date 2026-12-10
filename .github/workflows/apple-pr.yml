@@ -1,4 +1,4 @@
-name: Apple PR Validation (GitHub Actions macos-15)
+name: Apple PR Validation (Xcode 27 / iOS 26 & 27)
 
 on:
   pull_request:
@@ -12,24 +12,22 @@ concurrency:
 
 jobs:
   verify:
-    name: Pin Xcode, SwiftLint, Swift 6 Strict Concurrency, iPhone & iPad Simulator Tests
-    runs-on: macos-15
+    name: Xcode 27, SwiftLint, Swift 6 Strict Concurrency, iPhone & iPad Simulator Tests (iOS 27)
+    runs-on: xcode-27
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Pin explicit Xcode 16.4 toolchain
+      - name: Verify Xcode 27 toolchain & installed simulator runtimes
         run: |
-          if [[ -d "/Applications/Xcode_16.4.app/Contents/Developer" ]]; then
-            sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
-          else
-            echo "Available Xcode installations:"
-            ls -d /Applications/Xcode*.app
-            echo "ERROR: Expected pinned Xcode_16.4.app on macos-15 runner." >&2
+          XCODE_VER="$(xcodebuild -version)"
+          echo "$XCODE_VER"
+          swift --version
+          xcrun simctl list runtimes
+          if ! printf '%s\n' "$XCODE_VER" | grep -qE "^Xcode 27\."; then
+            echo "ERROR: Expected Xcode 27 toolchain on xcode-27 runner." >&2
             exit 1
           fi
-          xcodebuild -version
-          swift --version
 
       - name: Security & Privacy Policy Gate (zero secrets, no Always location, no ATS bypass)
         run: |
@@ -48,29 +46,63 @@ jobs:
       - name: Run SwiftLint (strict)
         run: swiftlint lint --strict
 
-      - name: Run RhyviaKit Swift 6 Package Tests (Strict Concurrency Complete)
+      - name: Resolve iOS 27 iPhone & iPadOS 27 iPad simulators
+        id: sims
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          def pick(keyword):
+              for prefix in ("iOS-27", "iOS-"):
+                  for rt, devs in sorted(data["devices"].items(), reverse=True):
+                      if prefix in rt:
+                          for d in devs:
+                              if keyword in d.get("name", "") and d.get("isAvailable"):
+                                  return d["udid"], f"{d['name']} ({rt.split('.')[-1]})"
+              raise SystemExit(f"No available {keyword} simulator found")
+          iphone_id, iphone_label = pick("iPhone")
+          ipad_id, ipad_label = pick("iPad")
+          print(f"iphone_udid={iphone_id}")
+          print(f"iphone_label={iphone_label}")
+          print(f"ipad_udid={ipad_id}")
+          print(f"ipad_label={ipad_label}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - name: Run RhyviaKit Swift 6 Package Tests on iOS 27 Simulator (Strict Concurrency Complete)
         working-directory: Packages/RhyviaKit
-        run: swift test -Xswiftc -strict-concurrency=complete
+        run: |
+          xcodebuild test \
+            -scheme RhyviaKit-Package \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.iphone_udid }}" \
+            -resultBundlePath ../../build/RhyviaKit-iOS27.xcresult \
+            -collect-test-diagnostics never \
+            SWIFT_STRICT_CONCURRENCY=complete \
+            CODE_SIGNING_ALLOWED=NO
 
       - name: Generate Xcode project from pinned project.yml
         run: xcodegen generate
 
-      - name: Build & Test on iPhone Simulator (iOS 18)
+      - name: Build & Test on iPhone Simulator (iOS 27)
         run: |
+          echo "Testing on ${{ steps.sims.outputs.iphone_label }}"
           xcodebuild test \
             -project Rhyvia.xcodeproj \
             -scheme Rhyvia \
-            -destination "platform=iOS Simulator,name=iPhone 16,OS=latest" \
-            -resultBundlePath build/iPhone.xcresult \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.iphone_udid }}" \
+            -resultBundlePath build/iPhone-iOS27.xcresult \
+            -collect-test-diagnostics never \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Build & Test on iPad Simulator (iPadOS 18)
+      - name: Build & Test on iPad Simulator (iPadOS 27)
         run: |
+          echo "Testing on ${{ steps.sims.outputs.ipad_label }}"
           xcodebuild test \
             -project Rhyvia.xcodeproj \
             -scheme Rhyvia \
-            -destination "platform=iOS Simulator,name=iPad Pro 13-inch (M4),OS=latest" \
-            -resultBundlePath build/iPad.xcresult \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.ipad_udid }}" \
+            -resultBundlePath build/iPad-iPadOS27.xcresult \
+            -collect-test-diagnostics never \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Inspect resolved SwiftPM dependency graph (Package.resolved)
@@ -89,8 +121,58 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: apple-simulator-xcresults
+          name: apple-simulator-xcresults-ios27
           path: |
             build/*.xcresult
             build/Package.resolved
+          retention-days: 14
+
+  verify-ios-26:
+    name: iPhone Simulator Navigation & Safe Area Tests (iOS 26)
+    runs-on: macos-26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify Xcode toolchain & iOS 26 simulator runtimes
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project from pinned project.yml
+        run: xcodegen generate
+
+      - name: Build & Test on iPhone Simulator (iOS 26)
+        run: |
+          IPHONE26_UDID=$(python3 - <<'PY'
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          for rt, devs in sorted(data["devices"].items(), reverse=True):
+              if "iOS-26" in rt:
+                  for d in devs:
+                      if "iPhone" in d.get("name", "") and d.get("isAvailable"):
+                          print(d["udid"])
+                          raise SystemExit(0)
+          raise SystemExit("No available iOS 26 iPhone simulator found on macos-26 runner")
+          PY
+          )
+          echo "Selected iOS 26 iPhone simulator UDID: $IPHONE26_UDID"
+          xcodebuild test \
+            -project Rhyvia.xcodeproj \
+            -scheme Rhyvia \
+            -destination "platform=iOS Simulator,id=$IPHONE26_UDID" \
+            -resultBundlePath build/iPhone-iOS26.xcresult \
+            -collect-test-diagnostics never \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload iOS 26 Simulator Test Results (.xcresult)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-simulator-xcresults-ios26
+          path: |
+            build/iPhone-iOS26.xcresult
           retention-days: 14

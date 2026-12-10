@@ -4,9 +4,9 @@
 <dict>
     <key>com.apple.developer.associated-domains</key>
     <array>
-        <string>applinks:rhyvia.app</string>
+        <string>applinks:rhyvia.fishu.io.vn</string>
         <string>applinks:rhyvia-staging.vercel.app</string>
-        <string>webcredentials:rhyvia.app</string>
+        <string>webcredentials:rhyvia.fishu.io.vn</string>
     </array>
 </dict>
 </plist>

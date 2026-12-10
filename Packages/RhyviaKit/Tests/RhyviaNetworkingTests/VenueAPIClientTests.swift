@@ -22,7 +22,7 @@ private actor StubVenueHTTPLoader: HTTPDataLoader {
 struct VenueAPIClientTests {
     private let environment = RhyviaEnvironment(
         name: "test",
-        webOrigin: "https://rhyvia.app",
+        webOrigin: "https://rhyvia.fishu.io.vn",
         supabaseURL: "https://example.supabase.co",
         supabaseAnonKey: "anon-key",
         oauthCallbackScheme: "rhyvia"
@@ -191,6 +191,71 @@ struct VenueAPIClientTests {
             #expect(error.retryable)
         } else {
             Issue.record("Expected unavailable")
+        }
+    }
+
+    @Test("Decodes production cashless payment and minor_issue condition with unknown fallback")
+    func decodesProductionCabinetEnumsAndUnknownFallback() throws {
+        let json = """
+        {
+          "id": "10000000-0000-4000-8000-000000000099",
+          "label": "CHUNITHM #1",
+          "version_edition": "VERSE",
+          "payment_type": "cashless",
+          "price_amount": 100,
+          "price_currency": "JPY",
+          "condition": "minor_issue",
+          "condition_note": "Slider edge slightly worn",
+          "last_confirmed_at": "2026-12-09T07:00:00Z",
+          "open_reports_count": 1,
+          "has_high_severity_report": false,
+          "is_working": true,
+          "game": null
+        }
+        """
+        let decoded = try JSONDecoder().decode(PublicVenueCabinet.self, from: Data(json.utf8))
+        #expect(decoded.paymentType == .cashless)
+        #expect(decoded.condition == .minorIssue)
+
+        let futureJSON = """
+        {
+          "id": "10000000-0000-4000-8000-000000000100",
+          "label": "Future Cab",
+          "payment_type": "nfc_pass",
+          "condition": "calibrating",
+          "open_reports_count": 0,
+          "has_high_severity_report": false,
+          "is_working": true
+        }
+        """
+        let futureDecoded = try JSONDecoder().decode(PublicVenueCabinet.self, from: Data(futureJSON.utf8))
+        #expect(futureDecoded.paymentType == .unknown)
+        #expect(futureDecoded.condition == .unknown)
+    }
+
+    @Test("Parses nested Next.js maintenance 503 error envelope cleanly")
+    func parsesNestedMaintenance503Envelope() async throws {
+        let body = Data(
+            """
+            {"error":{"code":"MAINTENANCE_MODE","message":"Scheduled maintenance.","retryable":true},\
+            "maintenance":{"active":true,"message":"Scheduled maintenance."}}
+            """.utf8
+        )
+        let loader = StubVenueHTTPLoader { request in
+            let url = try #require(request.url)
+            let response = try #require(
+                HTTPURLResponse(url: url, statusCode: 503, httpVersion: "HTTP/1.1", headerFields: nil)
+            )
+            return (body, response)
+        }
+        let client = VenueAPIClient(loader: loader, environment: environment, appVersion: "0.3.0")
+        let result = try await client.fetchVenueDetail(slug: "gigo-shibuya")
+        if case .failure(let error) = result {
+            #expect(error.code == .unavailable)
+            #expect(error.retryable)
+            #expect(error.message == "Scheduled maintenance.")
+        } else {
+            Issue.record("Expected maintenance failure")
         }
     }
 }

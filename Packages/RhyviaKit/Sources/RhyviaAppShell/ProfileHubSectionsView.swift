@@ -4,6 +4,90 @@ import RhyviaCore
 import RhyviaDesignSystem
 
 extension ProfileHubView {
+    var inboxView: some View {
+        List {
+            Section { inboxToolbarActions }
+            if let stale = notificationsStore.staleBanner {
+                Section { StatusPill(label: stale, tone: .warning) }
+            }
+            if let err = notificationsStore.error {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        StatusPill(label: err.message, tone: .warning)
+                        Button("Retry") {
+                            Task { await notificationsStore.loadInitial(session: currentSession()) }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
+            inboxItemsSection
+        }
+        .refreshable {
+            await notificationsStore.loadInitial(session: currentSession())
+        }
+    }
+
+    @ViewBuilder
+    var inboxItemsSection: some View {
+        if notificationsStore.isLoading && notificationsStore.items.isEmpty {
+            Section { ProgressView("Loading notifications...") }
+        } else if notificationsStore.items.isEmpty {
+            Section {
+                Text("No notifications yet. Replies, mentions, and moderation updates appear here.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            Section {
+                ForEach(notificationsStore.items) { item in
+                    Button {
+                        Task {
+                            if item.isUnread {
+                                _ = await notificationsStore.markItemRead(
+                                    session: currentSession(),
+                                    notificationID: item.id
+                                )
+                            }
+                            if let link = DeepLinkValidator.parse(item.deepLinkPath) {
+                                onOpenDeepLink(link)
+                            }
+                        }
+                    } label: {
+                        notificationRow(item)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if notificationsStore.hasMore {
+                    Button(notificationsStore.isLoadingMore ? "Loading..." : "Load More") {
+                        Task { await notificationsStore.loadNextPage(session: currentSession()) }
+                    }
+                    .disabled(notificationsStore.isLoadingMore)
+                }
+            }
+        }
+    }
+
+    func notificationRow(_ item: NotificationItem) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(item.title)
+                    .font(.subheadline.weight(item.isUnread ? .bold : .medium))
+                Spacer()
+                if item.isUnread {
+                    StatusPill(label: "Unread", tone: .healthy)
+                }
+            }
+            Text(item.body)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text("\(item.type.label) · \(item.createdAt)")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.vertical, 4)
+    }
+
     @ViewBuilder
     var inboxToolbarActions: some View {
         let filterButton = Button(notificationsStore.unreadOnlyFilter ? "Show All" : "Unread Only") {

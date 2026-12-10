@@ -11,7 +11,7 @@ struct VersionGateTests {
     ) -> MobileMetaResponse {
         MobileMetaResponse(
             apiVersion: 1,
-            canonicalDomain: "https://rhyvia.app",
+            canonicalDomain: "https://rhyvia.fishu.io.vn",
             configured: true,
             minVersion: .init(androidVersionCode: 1, iosBuild: minIOS),
             recommendedVersion: .init(androidVersionCode: 1, iosBuild: recIOS),

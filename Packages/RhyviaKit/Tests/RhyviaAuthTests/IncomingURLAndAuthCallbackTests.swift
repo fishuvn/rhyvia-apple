@@ -87,23 +87,23 @@ struct IncomingURLAndAuthCallbackTests {
         let oauthHTTPS = try #require(URL(string: "https://rhyvia-staging.vercel.app/auth/callback?code=c3"))
         #expect(IncomingURLRouter.route(oauthHTTPS) == .authCallback(.authorizationCode(code: "c3", state: nil)))
 
-        let venueLink = try #require(URL(string: "https://rhyvia.app/venues/round1-shibuya"))
+        let venueLink = try #require(URL(string: "https://rhyvia.fishu.io.vn/venues/round1-shibuya"))
         #expect(IncomingURLRouter.route(venueLink) == .deepLink(.venueDetail(slug: "round1-shibuya")))
 
         let stagingSongs = try #require(URL(string: "https://rhyvia-staging.vercel.app/songs"))
         #expect(IncomingURLRouter.route(stagingSongs) == .deepLink(.songs))
 
         let threadID = "11111111-1111-4111-8111-111111111111"
-        let forumLink = try #require(URL(string: "https://rhyvia.app/forum/\(threadID)"))
+        let forumLink = try #require(URL(string: "https://rhyvia.fishu.io.vn/forum/\(threadID)"))
         #expect(IncomingURLRouter.route(forumLink) == .deepLink(.forumThread(threadID: threadID, postID: nil)))
 
-        let profileLink = try #require(URL(string: "https://rhyvia.app/profile"))
+        let profileLink = try #require(URL(string: "https://rhyvia.fishu.io.vn/profile"))
         #expect(IncomingURLRouter.route(profileLink) == .deepLink(.profile(tab: nil)))
 
         let external = try #require(URL(string: "https://evil.example/venues/round1-shibuya"))
         #expect(IncomingURLRouter.route(external) == .ignored)
 
-        let insecure = try #require(URL(string: "http://rhyvia.app/songs"))
+        let insecure = try #require(URL(string: "http://rhyvia.fishu.io.vn/songs"))
         #expect(IncomingURLRouter.route(insecure) == .ignored)
     }
 
@@ -144,7 +144,7 @@ struct IncomingURLAndAuthCallbackTests {
         #expect(errorOutcome == .error(code: "access_denied", description: "User cancelled"))
         #expect(coordinator.authErrorMessage == "User cancelled")
 
-        let recoveryURL = try #require(URL(string: "https://rhyvia.app/auth/reset-password?code=rec123"))
+        let recoveryURL = try #require(URL(string: "https://rhyvia.fishu.io.vn/auth/reset-password?code=rec123"))
         let recoveryOutcome = await coordinator.handleIncomingCallback(recoveryURL)
         #expect(recoveryOutcome == .passwordRecovery(code: "rec123"))
         #expect(coordinator.pendingRecoveryCode == "rec123")

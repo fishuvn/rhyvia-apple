@@ -2,6 +2,7 @@ import SwiftUI
 import RhyviaAuth
 import RhyviaCore
 import RhyviaDesignSystem
+import RhyviaNetworking
 
 public struct ProfileManagementView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -9,16 +10,28 @@ public struct ProfileManagementView: View {
     @State private var showDeleteConfirmation = false
     @State private var deleteInput = ""
     private let avatarUploadStore: MediaUploadStore?
+    private let isAuthConfigured: Bool
+    private let isSigningIn: Bool
+    private let onStartOAuthSignIn: ((OAuthProvider) -> Void)?
     private let currentSession: () -> StoredAuthSession?
+    private let resolveSession: (@MainActor () async -> StoredAuthSession?)?
 
     public init(
         store: ProfileAndAccountStore,
         avatarUploadStore: MediaUploadStore? = nil,
-        currentSession: @escaping () -> StoredAuthSession? = { nil }
+        isAuthConfigured: Bool = false,
+        isSigningIn: Bool = false,
+        onStartOAuthSignIn: ((OAuthProvider) -> Void)? = nil,
+        currentSession: @escaping () -> StoredAuthSession? = { nil },
+        resolveSession: (@MainActor () async -> StoredAuthSession?)? = nil
     ) {
         self.store = store
         self.avatarUploadStore = avatarUploadStore
+        self.isAuthConfigured = isAuthConfigured
+        self.isSigningIn = isSigningIn
+        self.onStartOAuthSignIn = onStartOAuthSignIn
         self.currentSession = currentSession
+        self.resolveSession = resolveSession
     }
 
     public var body: some View {
@@ -35,7 +48,8 @@ public struct ProfileManagementView: View {
             deleteConfirmationSheet
         }
         .task(id: currentSession()?.userID ?? "guest") {
-            if let session = currentSession(), store.profile == nil || store.activeUserID != session.userID {
+            if let session = await resolvedSession(),
+               store.profile == nil || store.activeUserID != session.userID {
                 await store.loadProfile(session: session)
             }
         }
@@ -110,7 +124,7 @@ public struct ProfileManagementView: View {
             Section {
                 StatusPill(label: err.message, tone: .warning)
                 Button("Retry") {
-                    Task { await store.loadProfile(session: currentSession()) }
+                    Task { await store.loadProfile(session: await resolvedSession()) }
                 }
             }
         } else if let draft = store.draft {
@@ -153,16 +167,16 @@ public struct ProfileManagementView: View {
                     StatusPill(label: err.message, tone: .critical)
                 }
                 Button(store.saveState == .saving ? "Saving..." : "Save Profile") {
-                    Task { _ = await store.saveProfile(session: currentSession()) }
+                    Task { _ = await store.saveProfile(session: await resolvedSession()) }
                 }
                 .disabled(store.saveState == .saving || store.profile?.isBanned == true)
             }
         } else {
-            Section {
-                Text("Sign in to edit your profile, manage sessions, or request account deletion.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
+            GuestSignInSection(
+                isAuthConfigured: isAuthConfigured,
+                isSigningIn: isSigningIn,
+                onStartOAuthSignIn: onStartOAuthSignIn
+            )
         }
     }
 
@@ -212,10 +226,45 @@ public struct ProfileManagementView: View {
                     Button("Confirm Delete", role: .destructive) {
                         let text = deleteInput
                         showDeleteConfirmation = false
-                        Task { _ = await store.deleteAccount(session: currentSession(), confirmationText: text) }
+                        Task { _ = await store.deleteAccount(session: await resolvedSession(), confirmationText: text) }
                     }
                     .disabled(!AccountDeletionContract.isConfirmationValid(deleteInput))
                 }
+            }
+        }
+    }
+}
+
+private extension ProfileManagementView {
+    func resolvedSession() async -> StoredAuthSession? {
+        if let resolveSession { return await resolveSession() }
+        return currentSession()
+    }
+}
+
+struct GuestSignInSection: View {
+    let isAuthConfigured: Bool
+    let isSigningIn: Bool
+    let onStartOAuthSignIn: ((OAuthProvider) -> Void)?
+
+    var body: some View {
+        Section("Sign In") {
+            Text("Sign in to view your inbox, manage preferences, submit arcade updates, and edit your profile.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            if isAuthConfigured, let onStartOAuthSignIn {
+                Button(OAuthProvider.discord.label) {
+                    onStartOAuthSignIn(.discord)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isSigningIn)
+                Button(OAuthProvider.google.label) {
+                    onStartOAuthSignIn(.google)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isSigningIn)
+            } else {
+                StatusPill(label: "Sign-in is not configured in this build.", tone: .warning)
             }
         }
     }

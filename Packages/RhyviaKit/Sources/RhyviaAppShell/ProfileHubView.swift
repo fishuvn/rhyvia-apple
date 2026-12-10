@@ -4,7 +4,7 @@ import RhyviaCore
 import RhyviaDesignSystem
 import RhyviaNetworking
 
-public enum ProfileHubSection: String, CaseIterable, Identifiable, Sendable {
+public enum ProfileHubSection: String, CaseIterable, Identifiable, Hashable, Sendable {
     case inbox = "Inbox"
     case account = "Profile"
     case preferences = "Preferences"
@@ -17,8 +17,7 @@ public enum ProfileHubSection: String, CaseIterable, Identifiable, Sendable {
 
 public struct ProfileHubView: View {
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var selectedSection: ProfileHubSection = .inbox
+    @State private var activeSection: ProfileHubSection?
     @State var pushSnapshot: PushLifecycleSnapshot = PushLifecycleSnapshot()
     let notificationsStore: NotificationsStore
     let contributionsStore: VenueContributionsStore
@@ -31,8 +30,11 @@ public struct ProfileHubView: View {
     private let requestedSection: Binding<ProfileHubSection?>
     private let authErrorMessage: String?
     private let onDismissAuthError: (() -> Void)?
+    private let isSigningIn: Bool
+    private let onStartOAuthSignIn: ((OAuthProvider) -> Void)?
     let currentSession: () -> StoredAuthSession?
-    private let onOpenDeepLink: (RhyviaDeepLink) -> Void
+    private let resolveSession: (@MainActor () async -> StoredAuthSession?)?
+    let onOpenDeepLink: (RhyviaDeepLink) -> Void
 
     public init(
         notificationsStore: NotificationsStore,
@@ -46,7 +48,10 @@ public struct ProfileHubView: View {
         requestedSection: Binding<ProfileHubSection?> = .constant(nil),
         authErrorMessage: String? = nil,
         onDismissAuthError: (() -> Void)? = nil,
+        isSigningIn: Bool = false,
+        onStartOAuthSignIn: ((OAuthProvider) -> Void)? = nil,
         currentSession: @escaping () -> StoredAuthSession? = { nil },
+        resolveSession: (@MainActor () async -> StoredAuthSession?)? = nil,
         onOpenDeepLink: @escaping (RhyviaDeepLink) -> Void = { _ in }
     ) {
         self.notificationsStore = notificationsStore
@@ -60,64 +65,38 @@ public struct ProfileHubView: View {
         self.requestedSection = requestedSection
         self.authErrorMessage = authErrorMessage
         self.onDismissAuthError = onDismissAuthError
+        self.isSigningIn = isSigningIn
+        self.onStartOAuthSignIn = onStartOAuthSignIn
         self.currentSession = currentSession
+        self.resolveSession = resolveSession
         self.onOpenDeepLink = onOpenDeepLink
     }
 
     public var body: some View {
-        VStack(spacing: 12) {
-            if let authErrorMessage, !authErrorMessage.isEmpty {
-                authErrorBanner(authErrorMessage)
+        Group {
+            if currentSession() == nil {
+                guestProfileView
+            } else {
+                signedInProfileHubView
             }
-            if let banner = moderationStore?.accountSafety.restrictionBanner {
-                StatusPill(label: banner, tone: .critical).padding(.horizontal, 16)
-            }
-            sectionPicker
-
-            Group {
-                switch selectedSection {
-                case .inbox:
-                    inboxView
-                case .account:
-                    if let profileStore {
-                        ProfileManagementView(
-                            store: profileStore,
-                            avatarUploadStore: avatarUploadStore,
-                            currentSession: currentSession
-                        )
-                    } else {
-                        Text("Profile unavailable.").foregroundStyle(.secondary)
-                    }
-                case .preferences:
-                    preferencesView
-                case .contributions:
-                    contributionsView
-                case .moderation:
-                    if let moderationStore {
-                        ModerationConsoleView(store: moderationStore, currentSession: currentSession)
-                    } else {
-                        Text("Moderation unavailable.").foregroundStyle(.secondary)
-                    }
-                case .about:
-                    if let environment {
-                        AboutAndLegalView(environment: environment, appVersion: appVersion)
-                    } else {
-                        Text("About & Legal unavailable.").foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: selectedSection)
         }
-        .navigationTitle("Inbox & Profile")
+        .navigationTitle("Profile")
+        .navigationDestination(item: $activeSection) { section in
+            sectionDestination(for: section)
+                .navigationTitle(section.rawValue)
+        }
         .onChange(of: requestedSection.wrappedValue) { _, newValue in
             applyRequestedSection(newValue)
         }
         .task(id: currentSession()?.userID ?? "guest") {
+            if currentSession() == nil && activeSection != .about {
+                activeSection = nil
+            }
             applyRequestedSection(requestedSection.wrappedValue)
             if let pushActor {
                 pushSnapshot = await pushActor.refreshPermissionStatus()
             }
-            if let session = currentSession() {
+            if let session = await resolvedSession() {
                 await notificationsStore.loadInitial(session: session)
                 await notificationsStore.loadPreferences(session: session)
                 _ = await moderationStore?.refreshAuthority(session: session)
@@ -125,28 +104,201 @@ public struct ProfileHubView: View {
         }
     }
 
-    @ViewBuilder
-    private var sectionPicker: some View {
-        let picker = Picker("Section", selection: $selectedSection) {
-            ForEach(visibleSections) { section in
-                let label = section == .inbox && notificationsStore.unreadCount > 0
-                    ? "\(section.rawValue) (\(notificationsStore.unreadCount))"
-                    : section.rawValue
-                Text(label).tag(section)
+    private var guestProfileView: some View {
+        Form {
+            if let authErrorMessage, !authErrorMessage.isEmpty {
+                Section { authErrorBanner(authErrorMessage) }
             }
-        }
-        if dynamicTypeSize.isAccessibilitySize {
-            picker
-                .pickerStyle(.menu)
-                .padding(.horizontal, 16)
-        } else {
-            picker
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
+            guestAccountActionSection
+            GuestSignInSection(
+                isAuthConfigured: environment?.isSupabaseConfigured == true,
+                isSigningIn: isSigningIn,
+                onStartOAuthSignIn: onStartOAuthSignIn
+            )
+            if environment != nil {
+                Section("App") {
+                    profileHubRow(
+                        title: "About",
+                        subtitle: "App version, privacy policy, and licenses",
+                        systemImage: "info.circle"
+                    ) {
+                        activeSection = .about
+                    }
+                }
+            }
         }
     }
 
-    private func authErrorBanner(_ message: String) -> some View {
+    private var signedInProfileHubView: some View {
+        List {
+            if let authErrorMessage, !authErrorMessage.isEmpty {
+                Section { authErrorBanner(authErrorMessage) }
+            }
+            if let banner = moderationStore?.accountSafety.restrictionBanner {
+                Section { StatusPill(label: banner, tone: .critical) }
+            }
+            Section("Account") {
+                profileHubRow(
+                    title: accountRowTitle,
+                    subtitle: accountRowSubtitle,
+                    systemImage: "person.crop.circle"
+                ) {
+                    activeSection = .account
+                }
+            }
+            Section("Activity & Settings") {
+                profileHubRow(
+                    title: "Inbox",
+                    subtitle: "Replies, mentions, and moderation updates",
+                    systemImage: "bell",
+                    badgeText: notificationsStore.unreadCount > 0 ? "\(notificationsStore.unreadCount)" : nil
+                ) {
+                    activeSection = .inbox
+                }
+                profileHubRow(
+                    title: "Preferences",
+                    subtitle: "Push notifications and alert categories",
+                    systemImage: "slider.horizontal.3"
+                ) {
+                    activeSection = .preferences
+                }
+                profileHubRow(
+                    title: "Contributions",
+                    subtitle: "Problem reports and venue change requests",
+                    systemImage: "clock.arrow.circlepath"
+                ) {
+                    activeSection = .contributions
+                }
+                if moderationStore?.accountSafety.canAccessModeration == true {
+                    profileHubRow(
+                        title: "Moderation",
+                        subtitle: "Review queues and content flags",
+                        systemImage: "shield"
+                    ) {
+                        activeSection = .moderation
+                    }
+                }
+            }
+            if environment != nil {
+                Section("App") {
+                    profileHubRow(
+                        title: "About",
+                        subtitle: "App version, privacy policy, and licenses",
+                        systemImage: "info.circle"
+                    ) {
+                        activeSection = .about
+                    }
+                }
+            }
+        }
+    }
+}
+
+private extension ProfileHubView {
+    var accountRowTitle: String {
+        if let display = profileStore?.profile?.displayName, !display.isEmpty {
+            return display
+        }
+        if let username = profileStore?.profile?.username, !username.isEmpty {
+            return username
+        }
+        return "Profile & Account"
+    }
+
+    var accountRowSubtitle: String {
+        if let username = profileStore?.profile?.username, !username.isEmpty {
+            return "@\(username) · Edit profile, avatar, and session"
+        }
+        return "Edit profile, avatar, sign out, or delete account"
+    }
+
+    @ViewBuilder
+    var guestAccountActionSection: some View {
+        switch profileStore?.accountActionState {
+        case .signedOut:
+            Section { StatusPill(label: "Signed out and local account data cleared", tone: .healthy) }
+        case .deleted:
+            Section { StatusPill(label: "Account permanently deleted and local data cleared", tone: .healthy) }
+        case .failed(let err):
+            Section { StatusPill(label: err.message, tone: .critical) }
+        case .idle, .working, .none:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    func sectionDestination(for section: ProfileHubSection) -> some View {
+        switch section {
+        case .inbox:
+            inboxView
+        case .account:
+            if let profileStore {
+                ProfileManagementView(
+                    store: profileStore,
+                    avatarUploadStore: avatarUploadStore,
+                    isAuthConfigured: environment?.isSupabaseConfigured == true,
+                    isSigningIn: isSigningIn,
+                    onStartOAuthSignIn: onStartOAuthSignIn,
+                    currentSession: currentSession,
+                    resolveSession: resolveSession
+                )
+            } else {
+                Text("Profile unavailable.").foregroundStyle(.secondary)
+            }
+        case .preferences:
+            preferencesView
+        case .contributions:
+            contributionsView
+        case .moderation:
+            if let moderationStore {
+                ModerationConsoleView(store: moderationStore, currentSession: currentSession)
+            } else {
+                Text("Moderation unavailable.").foregroundStyle(.secondary)
+            }
+        case .about:
+            if let environment {
+                AboutAndLegalView(environment: environment, appVersion: appVersion)
+            } else {
+                Text("About & Legal unavailable.").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    func profileHubRow(
+        title: String,
+        subtitle: String,
+        systemImage: String,
+        badgeText: String? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .foregroundStyle(RhyviaColor.terracotta)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if let badgeText {
+                    StatusPill(label: badgeText, tone: .healthy)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    func authErrorBanner(_ message: String) -> some View {
         HStack(spacing: 8) {
             StatusPill(label: message, tone: .critical)
             if let onDismissAuthError {
@@ -154,103 +306,20 @@ public struct ProfileHubView: View {
                     .font(.caption.weight(.semibold))
             }
         }
-        .padding(.horizontal, 16)
     }
 
-    private func applyRequestedSection(_ section: ProfileHubSection?) {
+    func applyRequestedSection(_ section: ProfileHubSection?) {
         guard let section else { return }
-        if visibleSections.contains(section) {
-            selectedSection = section
+        let canModerate = moderationStore?.accountSafety.canAccessModeration == true
+        let allowed = section != .moderation || canModerate
+        if allowed && (currentSession() != nil || section == .about) {
+            activeSection = section
         }
         requestedSection.wrappedValue = nil
     }
 
-    private var visibleSections: [ProfileHubSection] {
-        let canModerate = moderationStore?.accountSafety.canAccessModeration == true
-        return ProfileHubSection.allCases.filter { $0 != .moderation || canModerate }
-    }
-
-    private var inboxView: some View {
-        List {
-            Section {
-                inboxToolbarActions
-            }
-
-            if let stale = notificationsStore.staleBanner {
-                Section { StatusPill(label: stale, tone: .warning) }
-            }
-
-            if let err = notificationsStore.error {
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        StatusPill(label: err.message, tone: .warning)
-                        Button("Retry") {
-                            Task { await notificationsStore.loadInitial(session: currentSession()) }
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                }
-            }
-
-            if notificationsStore.isLoading && notificationsStore.items.isEmpty {
-                Section { ProgressView("Loading notifications...") }
-            } else if notificationsStore.items.isEmpty {
-                Section {
-                    Text("No notifications yet. Replies, mentions, and moderation updates appear here.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            } else {
-                Section {
-                    ForEach(notificationsStore.items) { item in
-                        Button {
-                            Task {
-                                if item.isUnread {
-                                    _ = await notificationsStore.markItemRead(
-                                        session: currentSession(),
-                                        notificationID: item.id
-                                    )
-                                }
-                                if let link = DeepLinkValidator.parse(item.deepLinkPath) {
-                                    onOpenDeepLink(link)
-                                }
-                            }
-                        } label: {
-                            notificationRow(item)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    if notificationsStore.hasMore {
-                        Button(notificationsStore.isLoadingMore ? "Loading..." : "Load More") {
-                            Task { await notificationsStore.loadNextPage(session: currentSession()) }
-                        }
-                        .disabled(notificationsStore.isLoadingMore)
-                    }
-                }
-            }
-        }
-        .refreshable {
-            await notificationsStore.loadInitial(session: currentSession())
-        }
-    }
-
-    private func notificationRow(_ item: NotificationItem) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(item.title)
-                    .font(.subheadline.weight(item.isUnread ? .bold : .medium))
-                Spacer()
-                if item.isUnread {
-                    StatusPill(label: "Unread", tone: .healthy)
-                }
-            }
-            Text(item.body)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text("\(item.type.label) · \(item.createdAt)")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.vertical, 4)
+    func resolvedSession() async -> StoredAuthSession? {
+        if let resolveSession { return await resolveSession() }
+        return currentSession()
     }
 }

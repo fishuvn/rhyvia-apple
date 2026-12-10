@@ -45,7 +45,7 @@ public struct RhyviaEnvironment: Equatable, Sendable {
         }
         return RhyviaEnvironment(
             name: envName,
-            webOrigin: stringValue(forKey: "RhyviaWebOrigin", in: bundle) ?? "https://rhyvia.app",
+            webOrigin: stringValue(forKey: "RhyviaWebOrigin", in: bundle) ?? "https://rhyvia.fishu.io.vn",
             supabaseURL: stringValue(forKey: "RhyviaSupabaseURL", in: bundle) ?? "",
             supabaseAnonKey: stringValue(forKey: "RhyviaSupabaseAnonKey", in: bundle) ?? "",
             oauthCallbackScheme: stringValue(forKey: "RhyviaOAuthScheme", in: bundle) ?? "rhyvia",
@@ -211,6 +211,53 @@ public struct RhyviaEnvironment: Equatable, Sendable {
         let base = supabaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         var components = URLComponents(string: "\(base)/auth/v1/token")
         components?.queryItems = [URLQueryItem(name: "grant_type", value: grantType)]
+        return components?.url
+    }
+}
+
+public enum OAuthProvider: String, CaseIterable, Identifiable, Sendable {
+    case discord
+    case google
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .discord: "Continue with Discord"
+        case .google: "Continue with Google"
+        }
+    }
+}
+
+public extension RhyviaEnvironment {
+    var oauthRedirectURL: String {
+        "\(oauthCallbackScheme.trimmingCharacters(in: .whitespacesAndNewlines))://auth/callback"
+    }
+
+    func supabaseOAuthAuthorizeURL(provider: OAuthProvider, codeChallenge: String) -> URL? {
+        let cleanChallenge = codeChallenge.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanScheme = oauthCallbackScheme.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isSupabaseConfigured, !cleanChallenge.isEmpty, !cleanScheme.isEmpty else {
+            return nil
+        }
+        let base = supabaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard var components = URLComponents(string: "\(base)/auth/v1/authorize") else {
+            return nil
+        }
+        components.queryItems = [
+            URLQueryItem(name: "provider", value: provider.rawValue),
+            URLQueryItem(name: "redirect_to", value: "\(cleanScheme)://auth/callback"),
+            URLQueryItem(name: "code_challenge", value: cleanChallenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
+        ]
+        return components.url
+    }
+
+    func supabaseAuthLogoutURL(scope: String = "local") -> URL? {
+        guard isSupabaseConfigured else { return nil }
+        let base = supabaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        var components = URLComponents(string: "\(base)/auth/v1/logout")
+        components?.queryItems = [URLQueryItem(name: "scope", value: scope)]
         return components?.url
     }
 }

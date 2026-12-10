@@ -7,7 +7,6 @@ import RhyviaPersistence
 
 public enum TopLevelDestination: String, CaseIterable, Identifiable, Sendable {
     case map
-    case games
     case songs
     case community
     case profile
@@ -17,7 +16,6 @@ public enum TopLevelDestination: String, CaseIterable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .map: "Map"
-        case .games: "Games"
         case .songs: "Songs"
         case .community: "Community"
         case .profile: "Profile"
@@ -27,7 +25,6 @@ public enum TopLevelDestination: String, CaseIterable, Identifiable, Sendable {
     public var symbolName: String {
         switch self {
         case .map: "map"
-        case .games: "gamecontroller"
         case .songs: "music.note.list"
         case .community: "bubble.left.and.bubble.right"
         case .profile: "person.crop.circle"
@@ -37,7 +34,7 @@ public enum TopLevelDestination: String, CaseIterable, Identifiable, Sendable {
     public var milestoneTarget: String {
         switch self {
         case .map: "M3"
-        case .games, .songs: "M2"
+        case .songs: "M2"
         case .community, .profile: "M5"
         }
     }
@@ -58,6 +55,8 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
     @State private var moderationStore: ModerationStore
     @State private var venuePhotoUploadStore: MediaUploadStore
     @State private var avatarUploadStore: MediaUploadStore
+    @State private var launchGateStore: LaunchGateStore
+    @State private var isLaunchingOAuth = false
     private let environment: RhyviaEnvironment
     private let appVersion: String
     private let pushActor: PushTokenLifecycleActor?
@@ -69,6 +68,8 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
     public init(
         environment: RhyviaEnvironment,
         appVersion: String = RhyviaAppVersion.resolve(),
+        appBuild: Int = RhyviaAppVersion.resolveBuild(),
+        metaFetcher: (@Sendable () async -> Result<MobileMetaResponse, AppError>)? = nil,
         catalogRepository: (any CatalogRepositoryProtocol)? = nil,
         venueRepository: (any VenueRepositoryProtocol)? = nil,
         locationProvider: (any OneShotLocationProviding)? = nil,
@@ -126,6 +127,11 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
         _moderationStore = State(
             initialValue: ModerationStore(moderationRemote: repos.moderation, profileRemote: repos.profile)
         )
+        let metaClient = MetaAPIClient(environment: environment, appVersion: appVersion)
+        let resolvedMetaFetcher = metaFetcher ?? { await metaClient.fetchMeta() }
+        _launchGateStore = State(
+            initialValue: LaunchGateStore(currentBuild: appBuild, fetchMeta: resolvedMetaFetcher)
+        )
     }
 
     private var activeSession: StoredAuthSession? {
@@ -137,17 +143,21 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
 
     public var body: some View {
         Group {
-            #if os(iOS)
-            if sizeClass == .regular {
-                iPadSplitShell
+            if launchGateStore.isBlocking {
+                LaunchGateBlockingOverlayView(store: launchGateStore)
             } else {
-                iPhoneTabShell
+                rootShell
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        LaunchGateBannerView(store: launchGateStore)
+                    }
             }
-            #else
-            iPadSplitShell
-            #endif
         }
         .tint(RhyviaColor.terracotta)
+        .onChange(of: launchGateStore.mapStyles) { _, newStyles in
+            if let newStyles {
+                venueStore.applyMapStyles(newStyles)
+            }
+        }
         .onChange(of: incomingDeepLink.wrappedValue) { _, newValue in
             if let link = newValue {
                 handleDeepLink(link)
@@ -158,6 +168,10 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
             Task { await syncStoresForActiveSession() }
         }
         .task {
+            await launchGateStore.refresh()
+            if let styles = launchGateStore.mapStyles {
+                venueStore.applyMapStyles(styles)
+            }
             await syncStoresForActiveSession()
             if let link = incomingDeepLink.wrappedValue {
                 handleDeepLink(link)
@@ -167,6 +181,19 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
                 await catalogStore.loadGames(forceRefresh: false)
             }
         }
+    }
+
+    @ViewBuilder
+    private var rootShell: some View {
+        #if os(iOS)
+        if sizeClass == .regular {
+            iPadSplitShell
+        } else {
+            iPhoneTabShell
+        }
+        #else
+        iPadSplitShell
+        #endif
     }
 
     private var iPhoneTabShell: some View {
@@ -225,11 +252,6 @@ private extension AdaptiveRootView {
                 currentSession: sessionProvider,
                 mapCanvas: mapCanvas
             )
-        case .games:
-            GamesDirectoryView(store: catalogStore) { game in
-                navigationState.selectedDestination = .songs
-                Task { await catalogStore.openGameSongs(slug: game.slug) }
-            }
         case .songs:
             SongsBrowserView(store: catalogStore)
         case .profile:
@@ -245,14 +267,20 @@ private extension AdaptiveRootView {
                 requestedSection: $navigationState.requestedProfileSection,
                 authErrorMessage: authCoordinator?.authErrorMessage,
                 onDismissAuthError: { authCoordinator?.clearAuthNotices() },
+                isSigningIn: isLaunchingOAuth,
+                onStartOAuthSignIn: { provider in
+                    Task { await startOAuthSignIn(provider: provider) }
+                },
                 currentSession: sessionProvider,
+                resolveSession: resolveValidSession,
                 onOpenDeepLink: handleDeepLink
             )
         case .community:
             ForumDiscoveryView(
                 store: forumStore,
                 moderationStore: moderationStore,
-                currentSession: sessionProvider
+                currentSession: sessionProvider,
+                resolveSession: resolveValidSession
             )
         }
     }
@@ -266,11 +294,43 @@ private extension AdaptiveRootView {
         )
     }
 
+    func startOAuthSignIn(provider: OAuthProvider) async {
+        guard let authCoordinator, !isLaunchingOAuth else { return }
+        isLaunchingOAuth = true
+        defer { isLaunchingOAuth = false }
+        guard let authorizeURL = try? await authCoordinator.beginOAuthSignIn(
+            provider: provider,
+            environment: environment
+        ) else { return }
+        let launcher = WebAuthSessionLauncher()
+        if let callbackURL = try? await launcher.start(
+            url: authorizeURL,
+            callbackScheme: environment.oauthCallbackScheme
+        ) {
+            _ = await authCoordinator.handleIncomingCallback(callbackURL)
+        }
+    }
+
+    func resolveValidSession() async -> StoredAuthSession? {
+        if let authCoordinator {
+            return await authCoordinator.ensureValidSession()
+        }
+        return activeSession
+    }
+
     func syncStoresForActiveSession() async {
-        let session = activeSession
+        let session: StoredAuthSession?
+        if let authCoordinator, authCoordinator.currentSession != nil {
+            session = await authCoordinator.ensureValidSession()
+        } else {
+            session = activeSession
+        }
         venuePhotoUploadStore.syncSession(session)
         avatarUploadStore.syncSession(session)
         forumStore.syncSession(session)
+        notificationsStore.syncSession(session)
+        contributionsStore.syncSession(session)
+        moderationStore.syncSession(session)
         await profileStore.syncSession(session)
         if let pushActor {
             _ = await pushActor.syncSession(session)
@@ -289,12 +349,16 @@ private extension AdaptiveRootView {
             accountRemote: deps.account,
             cache: cache,
             performLocalSignOut: { session in
-                if let pushActor {
-                    _ = await pushActor.cleanupBeforeSignOut(session: session)
-                }
                 if let authCoordinator {
-                    await authCoordinator.signOutLocally()
+                    await authCoordinator.signOut { captured in
+                        if let pushActor {
+                            _ = await pushActor.cleanupBeforeSignOut(session: captured)
+                        }
+                    }
                 } else {
+                    if let pushActor {
+                        _ = await pushActor.cleanupBeforeSignOut(session: session)
+                    }
                     await KeychainTokenStore().clearAll()
                 }
             },

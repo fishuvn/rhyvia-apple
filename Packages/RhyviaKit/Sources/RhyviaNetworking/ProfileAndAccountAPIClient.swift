@@ -132,9 +132,7 @@ public struct ProfileAndAccountAPIClient: ProfileRemoteDataSource, AccountLifecy
                 return .failure(err)
             }
             if (200...299).contains(http.statusCode) {
-                let result = (try? JSONDecoder().decode(AccountDeletionResult.self, from: data))
-                    ?? AccountDeletionResult()
-                return .success(result)
+                return Self.parseAccountDeleteSuccess(data)
             }
             let rawText = String(data: data, encoding: .utf8) ?? ""
             return .failure(Self.mapAccountDeleteError(httpStatus: http.statusCode, rawBody: rawText))
@@ -150,41 +148,129 @@ public struct ProfileAndAccountAPIClient: ProfileRemoteDataSource, AccountLifecy
 
     public static func mapAccountDeleteError(httpStatus: Int, rawBody: String) -> AppError {
         let parsed = try? JSONDecoder().decode(EdgeFunctionErrorDTO.self, from: Data(rawBody.utf8))
-        let code = (parsed?.error ?? "").uppercased()
-        let message = parsed?.message
-        if code == "SOLE_ADMIN_BLOCKED" {
+        let rawCode = parsed?.error ?? parsed?.code ?? ""
+        let code = rawCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let trimmedMessage = parsed?.message?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let message = (trimmedMessage?.isEmpty == false) ? trimmedMessage : nil
+        let serverRetryable = parsed?.retryable
+
+        if let known = mapKnownAccountDeleteCode(
+            code: code,
+            message: message,
+            serverRetryable: serverRetryable
+        ) {
+            return known
+        }
+        return mapAccountDeleteHTTPFallback(
+            httpStatus: httpStatus,
+            code: code,
+            message: message,
+            serverRetryable: serverRetryable,
+            rawBody: rawBody
+        )
+    }
+}
+
+private extension ProfileAndAccountAPIClient {
+    static func parseAccountDeleteSuccess(_ data: Data) -> Result<AccountDeletionResult, AppError> {
+        guard let decoded = try? JSONDecoder().decode(AccountDeletionResponseDTO.self, from: data),
+              decoded.deleted == true else {
+            return .failure(
+                AppError(
+                    code: .unavailable,
+                    message: "Account deletion response could not be verified. Please retry.",
+                    retryable: true
+                )
+            )
+        }
+        return .success(
+            AccountDeletionResult(
+                deleted: true,
+                idempotent: decoded.idempotent ?? false,
+                storageRemoved: decoded.storageRemoved ?? StorageCleanupCounts()
+            )
+        )
+    }
+
+    static func mapKnownAccountDeleteCode(
+        code: String,
+        message: String?,
+        serverRetryable: Bool?
+    ) -> AppError? {
+        switch code {
+        case "SOLE_ADMIN_BLOCKED":
             return AppError(
                 code: .conflict,
                 message: message ?? "Assign another active admin before deleting this admin account.",
-                retryable: false
+                retryable: serverRetryable ?? false
             )
-        }
-        if code == "PARTIAL_STORAGE_CLEANUP" {
+        case "ACCOUNT_DELETION_IN_PROGRESS":
+            return AppError(
+                code: .conflict,
+                message: message ?? "Account deletion is already in progress. Please wait and try again.",
+                retryable: serverRetryable ?? true
+            )
+        case "ACCOUNT_DELETION_CONFLICT":
+            return AppError(
+                code: .conflict,
+                message: message ?? "Account deletion could not be finalized. Please retry.",
+                retryable: serverRetryable ?? true
+            )
+        case "STAGING_ACCOUNT_ACTION_BLOCKED":
+            return AppError(
+                code: .forbidden,
+                message: message ?? "Account deletion is blocked on this staging environment.",
+                retryable: serverRetryable ?? false
+            )
+        case "PARTIAL_STORAGE_CLEANUP":
             return AppError(
                 code: .unavailable,
                 message: message ?? "Uploaded media cleanup did not finish. Please retry deletion.",
-                retryable: true
+                retryable: serverRetryable ?? true
             )
+        case "UNCONFIGURED":
+            return AppError(
+                code: .unavailable,
+                message: message ?? "Account deletion service is not configured on this server.",
+                retryable: serverRetryable ?? false
+            )
+        case "INTERNAL_ERROR":
+            return AppError(
+                code: .unavailable,
+                message: message ?? "Account deletion failed temporarily. Please retry.",
+                retryable: serverRetryable ?? true
+            )
+        default:
+            return nil
         }
+    }
+
+    static func mapAccountDeleteHTTPFallback(
+        httpStatus: Int,
+        code: String,
+        message: String?,
+        serverRetryable: Bool?,
+        rawBody: String
+    ) -> AppError {
         if httpStatus == 404 || code == "NOT_FOUND" {
             return AppError(
                 code: .unavailable,
                 message: "Account deletion service is not yet enabled on this server.",
-                retryable: true
+                retryable: serverRetryable ?? true
             )
         }
         if httpStatus == 401 || code == "UNAUTHENTICATED" {
             return AppError(
                 code: .unauthenticated,
                 message: message ?? "Sign in again before deleting your account.",
-                retryable: false
+                retryable: serverRetryable ?? false
             )
         }
         if httpStatus == 400 || code == "VALIDATION_ERROR" {
             return AppError(
                 code: .validationError,
                 message: message ?? "Explicit DELETE confirmation is required.",
-                retryable: false
+                retryable: serverRetryable ?? false
             )
         }
         return SupabaseErrorMapper.mapError(
@@ -194,11 +280,11 @@ public struct ProfileAndAccountAPIClient: ProfileRemoteDataSource, AccountLifecy
         )
     }
 
-    private func unconfiguredFailure<T>() -> Result<T, AppError> {
+    func unconfiguredFailure<T>() -> Result<T, AppError> {
         .failure(AppError(code: .unavailable, message: "Supabase backend is not configured.", retryable: false))
     }
 
-    private func applyAuthHeaders(_ req: inout URLRequest, accessToken: String) {
+    func applyAuthHeaders(_ req: inout URLRequest, accessToken: String) {
         req.setValue(environment.supabaseAnonKey, forHTTPHeaderField: "apikey")
         req.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -206,7 +292,7 @@ public struct ProfileAndAccountAPIClient: ProfileRemoteDataSource, AccountLifecy
         req.setValue(appVersion, forHTTPHeaderField: "X-Rhyvia-App-Version")
     }
 
-    private func execute<T>(
+    func execute<T>(
         _ req: URLRequest,
         fallback: String,
         parse: (Data) -> Result<T, AppError>
@@ -241,7 +327,7 @@ private struct ProfileUpdatePayload: Encodable {
         case homeCountry = "home_country"
     }
 
-    func encode(to encoder: Encoder) throws {
+    func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(username, forKey: .username)
         try container.encode(displayName, forKey: .displayName)
@@ -254,7 +340,14 @@ private struct AccountDeleteRequestPayload: Encodable {
     let confirmation: String
 }
 
+private struct AccountDeletionResponseDTO: Decodable {
+    let deleted: Bool?
+    let idempotent: Bool?
+    let storageRemoved: StorageCleanupCounts?
+}
+
 private struct EdgeFunctionErrorDTO: Decodable {
+    let code: String?
     let error: String?
     let message: String?
     let retryable: Bool?

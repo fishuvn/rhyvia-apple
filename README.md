@@ -3,7 +3,7 @@
 Native Swift 6 + SwiftUI application for RHYVIA on iPhone and iPad (`iOS 17.0+` / `iPadOS 17.0+`).
 
 - **Independent Repository:** Integrates with `/srv/antigravity/maimap` via versioned contracts (`docs/api/openapi.yaml` and `docs/api/SUPABASE_CONTRACTS.md`).
-- **Canonical Production Domain:** `https://rhyvia.app` (`https://staging.rhyvia.app` staging, `http://localhost:3000` local dev).
+- **Canonical Production Domain:** `https://rhyvia.fishu.io.vn` (`https://rhyvia-staging.vercel.app` staging, `http://localhost:3000` local dev).
 - **Provisional Bundle Identifier:** `app.rhyvia.apple` *(verify Apple Developer Portal ownership before registering)*.
 - **CI Environment:** GitHub Actions hosted macOS runners (`macos-15`, pinned `Xcode_16.4.app`, Swift 6 strict concurrency `complete`).
 
@@ -14,7 +14,7 @@ Native Swift 6 + SwiftUI application for RHYVIA on iPhone and iPad (`iOS 17.0+` 
 - Secure PKCE authentication foundation (`ASWebAuthenticationSession` + Apple Keychain `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` token storage).
 - `/api/v1/meta` version compatibility gate client & golden fixture tests.
 - `SwiftData` `@ModelActor` bounded read-through cache foundation with account-scoped wipe.
-- `PrivacyInfo.xcprivacy`, `Info.plist`, Associated Domains (`applinks:rhyvia.app`), and zero-secret `.xcconfig` templates.
+- `PrivacyInfo.xcprivacy`, `Info.plist`, Associated Domains (`applinks:rhyvia.fishu.io.vn`), and zero-secret `.xcconfig` templates.
 
 > **Milestone M2 Implemented:** Games Directory, Song & Chart DB (`GET /api/songs` search, facets, sorting, pagination, chart details), YouTube gameplay query parity (`YoutubeQueryBuilder`), and SwiftData `@ModelActor` bounded offline cache (500-song deterministic LRU + cascade chart cleanup + 24h games TTL). See [docs/M2_CATALOG_AND_CACHE.md](./docs/M2_CATALOG_AND_CACHE.md). Compilation, Swift 6 concurrency checks, and iPhone/iPad simulator tests execute on GitHub Actions `macos-15`. Full Maps, Venues, Forum, Moderation, and Push features belong to Milestones M3–M6.
 

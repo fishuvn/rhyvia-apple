@@ -39,7 +39,7 @@ private actor SequencedHTTPDataLoader: HTTPDataLoader {
 struct CatalogAPIClientTests {
     private let env = RhyviaEnvironment(
         name: "staging",
-        webOrigin: "https://staging.rhyvia.app",
+        webOrigin: "https://rhyvia-staging.vercel.app",
         supabaseURL: "https://example.supabase.co",
         supabaseAnonKey: "public-anon-test-key",
         oauthCallbackScheme: "rhyvia-staging"
@@ -194,5 +194,32 @@ struct CatalogAPIClientTests {
             didCancel = true
         }
         #expect(didCancel == true)
+    }
+
+    @Test("Parses nested Next.js maintenance 503 error envelope cleanly")
+    func parsesNestedMaintenance503Envelope() async throws {
+        let body = Data(
+            """
+            {"error":{"code":"MAINTENANCE_MODE","message":"Catalog maintenance.","retryable":true},\
+            "maintenance":{"active":true,"message":"Catalog maintenance."}}
+            """.utf8
+        )
+        let loader = SequencedHTTPDataLoader(steps: [.response(statusCode: 503, body: body)])
+        let client = CatalogAPIClient(
+            loader: loader,
+            environment: env,
+            appVersion: "0.2.0",
+            maxReadRetries: 0,
+            retryDelayNanoseconds: 0
+        )
+        let result = try await client.searchSongs(SongSearchQuery())
+        switch result {
+        case .success:
+            Issue.record("Expected maintenance failure")
+        case .failure(let err):
+            #expect(err.code == .unavailable)
+            #expect(err.retryable == true)
+            #expect(err.message == "Catalog maintenance.")
+        }
     }
 }
