@@ -180,10 +180,11 @@ struct RhyviaAppTests {
             rootView: AdaptiveRootView(
                 environment: env,
                 navigationState: signedInNav,
-                currentSession: { session }
-            ) { props in
-                VenueMapFallbackCanvas(props: props)
-            }
+                currentSession: { session },
+                mapCanvas: { props in
+                    VenueMapFallbackCanvas(props: props)
+                }
+            )
         )
         signedInHost.loadViewIfNeeded()
         #expect(signedInHost.view != nil)
