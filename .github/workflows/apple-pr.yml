@@ -20,10 +20,11 @@ jobs:
 
       - name: Verify Xcode 27 toolchain & installed simulator runtimes
         run: |
-          xcodebuild -version
+          XCODE_VER="$(xcodebuild -version)"
+          echo "$XCODE_VER"
           swift --version
           xcrun simctl list runtimes
-          if ! xcodebuild -version | grep -qE "^Xcode 27\."; then
+          if ! printf '%s\n' "$XCODE_VER" | grep -qE "^Xcode 27\."; then
             echo "ERROR: Expected Xcode 27 toolchain on xcode-27 runner." >&2
             exit 1
           fi
@@ -46,8 +47,9 @@ jobs:
         run: swiftlint lint --strict
 
       - name: Run RhyviaKit Swift 6 Package Tests (Strict Concurrency Complete)
+        timeout-minutes: 5
         working-directory: Packages/RhyviaKit
-        run: swift test -Xswiftc -strict-concurrency=complete
+        run: swift test --no-parallel -Xswiftc -strict-concurrency=complete
 
       - name: Generate Xcode project from pinned project.yml
         run: xcodegen generate
@@ -78,6 +80,7 @@ jobs:
             -scheme Rhyvia \
             -destination "platform=iOS Simulator,id=$IPHONE_UDID" \
             -resultBundlePath build/iPhone-iOS27.xcresult \
+            -collect-test-diagnostics never \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Build & Test on iPad Simulator (iPadOS 27)
@@ -106,6 +109,7 @@ jobs:
             -scheme Rhyvia \
             -destination "platform=iOS Simulator,id=$IPAD_UDID" \
             -resultBundlePath build/iPad-iPadOS27.xcresult \
+            -collect-test-diagnostics never \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Inspect resolved SwiftPM dependency graph (Package.resolved)
@@ -168,6 +172,7 @@ jobs:
             -scheme Rhyvia \
             -destination "platform=iOS Simulator,id=$IPHONE26_UDID" \
             -resultBundlePath build/iPhone-iOS26.xcresult \
+            -collect-test-diagnostics never \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Upload iOS 26 Simulator Test Results (.xcresult)
