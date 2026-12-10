@@ -1,10 +1,7 @@
-import AuthenticationServices
 import Foundation
 import Observation
 import RhyviaCore
-#if canImport(UIKit)
-import UIKit
-#endif
+import RhyviaNetworking
 
 public enum AuthState: Equatable, Sendable {
     case loading
@@ -19,28 +16,32 @@ public enum AuthCallbackOutcome: Equatable, Sendable {
     case ignored
 }
 
-public enum IncomingURLRoute: Equatable, Sendable {
-    case authCallback(AuthCallbackResult)
-    case deepLink(RhyviaDeepLink)
-    case ignored
-}
-
-/// Unified entry router for `.onOpenURL` handling OAuth callbacks and Universal Links.
-public enum IncomingURLRouter {
-    public static func route(_ url: URL) -> IncomingURLRoute {
-        let authResult = AuthCallbackParser.parse(url)
-        if authResult != .ignored {
-            return .authCallback(authResult)
-        }
-        if let deepLink = DeepLinkValidator.parse(url: url) {
-            return .deepLink(deepLink)
-        }
-        return .ignored
-    }
+public enum TokenRefreshResult: Equatable, Sendable {
+    case refreshed(StoredAuthSession)
+    case invalidSession(errorCode: String, message: String?)
+    case transientOrAmbiguousFailure(String?)
 }
 
 public protocol AuthTokenRefresher: Sendable {
     func refresh(refreshToken: String) async throws -> StoredAuthSession?
+    func refreshDetailed(refreshToken: String) async -> TokenRefreshResult
+}
+
+public extension AuthTokenRefresher {
+    func refreshDetailed(refreshToken: String) async -> TokenRefreshResult {
+        do {
+            if let session = try await refresh(refreshToken: refreshToken) {
+                return .refreshed(session)
+            }
+            return .transientOrAmbiguousFailure("Token refresh did not return a session.")
+        } catch {
+            return .transientOrAmbiguousFailure(error.localizedDescription)
+        }
+    }
+}
+
+public protocol AuthSessionRevoking: Sendable {
+    func revokeCurrentSession(accessToken: String) async -> Bool
 }
 
 public protocol AuthCodeExchanging: Sendable {
@@ -57,13 +58,22 @@ public final class AuthSessionCoordinator {
     public private(set) var state: AuthState = .loading
     public private(set) var lastCallbackResult: AuthCallbackResult?
     public private(set) var pendingRecoveryCode: String?
-    public private(set) var authErrorMessage: String?
+    public internal(set) var authErrorMessage: String?
 
-    private let tokenStore: any AuthTokenStore
+    let tokenStore: any AuthTokenStore
     private let refresher: any AuthTokenRefresher
-    private let codeExchanger: (any AuthCodeExchanging)?
+    let codeExchanger: (any AuthCodeExchanging)?
     private let cacheWiper: any AccountCacheWiper
-    private let clock: @Sendable () -> TimeInterval
+    let environment: RhyviaEnvironment?
+    private let sessionRevoker: (any AuthSessionRevoking)?
+    private let logoutTimeoutNanoseconds: UInt64
+    let clock: @Sendable () -> TimeInterval
+    private var sessionGeneration: UInt64 = 0
+    private var inFlightRefreshTask: Task<StoredAuthSession?, Never>?
+    private var inFlightRefreshGeneration: UInt64?
+    var inFlightCodeTasks: [String: Task<AuthCallbackOutcome, Never>] = [:]
+    var completedCodeOutcomes: [String: AuthCallbackOutcome] = [:]
+    var completedCodeOrder: [String] = []
 
     public var currentSession: StoredAuthSession? {
         if case .authenticated(let session) = state {
@@ -77,12 +87,18 @@ public final class AuthSessionCoordinator {
         refresher: any AuthTokenRefresher,
         cacheWiper: any AccountCacheWiper,
         codeExchanger: (any AuthCodeExchanging)? = nil,
+        environment: RhyviaEnvironment? = nil,
+        sessionRevoker: (any AuthSessionRevoking)? = nil,
+        logoutTimeoutNanoseconds: UInt64 = 5_000_000_000,
         clock: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSince1970 }
     ) {
         self.tokenStore = tokenStore
         self.refresher = refresher
         self.codeExchanger = codeExchanger
         self.cacheWiper = cacheWiper
+        self.environment = environment
+        self.sessionRevoker = sessionRevoker
+        self.logoutTimeoutNanoseconds = logoutTimeoutNanoseconds
         self.clock = clock
     }
 
@@ -95,22 +111,62 @@ public final class AuthSessionCoordinator {
             state = .authenticated(stored)
             return
         }
-        if let refreshed = try? await refresher.refresh(refreshToken: stored.refreshToken) {
-            try? await tokenStore.writeSession(refreshed)
-            state = .authenticated(refreshed)
-        } else {
-            await signOutLocally()
+        let valid = await ensureValidSession()
+        if valid == nil, state == .loading {
+            state = .guest
         }
+    }
+
+    public func ensureValidSession() async -> StoredAuthSession? {
+        if let active = currentSession, !active.isExpired(nowEpochSec: clock()) {
+            return active
+        }
+        if let existingTask = inFlightRefreshTask, inFlightRefreshGeneration == sessionGeneration {
+            return await existingTask.value
+        }
+        let expectedGeneration = sessionGeneration
+        let task = Task<StoredAuthSession?, Never> { @MainActor in
+            await performCoalescedRefresh(expectedGeneration: expectedGeneration)
+        }
+        inFlightRefreshTask = task
+        inFlightRefreshGeneration = expectedGeneration
+        return await task.value
     }
 
     public func beginPKCEFlow() async throws -> PKCEPair {
         let pair = PKCEHelper.generate()
-        try await tokenStore.savePendingPKCE(state: pair.state, codeVerifier: pair.codeVerifier)
+        try await tokenStore.savePendingPKCEAttempt(
+            PendingPKCEAttempt(
+                state: pair.state,
+                codeVerifier: pair.codeVerifier,
+                expiresAtEpochSec: clock() + Self.pkceTTLSeconds
+            )
+        )
         return pair
     }
 
+    public func beginOAuthSignIn(
+        provider: OAuthProvider,
+        environment overrideEnvironment: RhyviaEnvironment? = nil
+    ) async throws -> URL? {
+        guard let resolvedEnv = overrideEnvironment ?? environment,
+              resolvedEnv.isSupabaseConfigured,
+              !resolvedEnv.oauthCallbackScheme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        let pair = try await beginPKCEFlow()
+        return resolvedEnv.supabaseOAuthAuthorizeURL(provider: provider, codeChallenge: pair.codeChallenge)
+    }
+
     public func onSessionEstablished(_ session: StoredAuthSession) async throws {
+        let previousUserID = currentSession?.userID
         try await tokenStore.writeSession(session)
+        sessionGeneration &+= 1
+        inFlightRefreshTask = nil
+        inFlightRefreshGeneration = nil
+        if let previousUserID, previousUserID != session.userID {
+            await cacheWiper.wipeAccountScopedCaches()
+        }
         authErrorMessage = nil
         pendingRecoveryCode = nil
         state = .authenticated(session)
@@ -131,7 +187,7 @@ public final class AuthSessionCoordinator {
             authErrorMessage = nil
             return .passwordRecovery(code: code)
         case .authorizationCode(let code, let callbackState):
-            return await completeAuthorizationCode(code: code, callbackState: callbackState)
+            return await completeAuthorizationCode(code: code, callbackState: callbackState, callbackURL: url)
         case .ignored:
             return .ignored
         }
@@ -142,90 +198,112 @@ public final class AuthSessionCoordinator {
         pendingRecoveryCode = nil
     }
 
-    public func signOutLocally() async {
-        await tokenStore.clearAll()
-        await cacheWiper.wipeAccountScopedCaches()
-        pendingRecoveryCode = nil
-        authErrorMessage = nil
-        state = .guest
+    public func signOut(
+        beforeServerRevoke: (@Sendable (StoredAuthSession) async -> Void)? = nil
+    ) async {
+        let captured = await invalidateLocalSession(errorMessage: nil)
+        guard let captured else { return }
+        if let beforeServerRevoke {
+            await runBoundedCleanup(timeoutNanoseconds: logoutTimeoutNanoseconds) {
+                await beforeServerRevoke(captured)
+            }
+        }
+        if let revoker = sessionRevoker {
+            await runBoundedCleanup(timeoutNanoseconds: logoutTimeoutNanoseconds) {
+                _ = await revoker.revokeCurrentSession(accessToken: captured.accessToken)
+            }
+        }
     }
 
-    private func completeAuthorizationCode(
-        code: String,
-        callbackState: String?
-    ) async -> AuthCallbackOutcome {
-        let codeVerifier: String?
-        if let callbackState {
-            codeVerifier = await tokenStore.consumePendingPKCE(state: callbackState)
-        } else {
-            codeVerifier = nil
-        }
-
-        guard let codeExchanger else {
-            let message = "OAuth sign-in exchange is not configured in this build."
-            authErrorMessage = message
-            return .error(code: "exchange_unavailable", description: message)
-        }
-
-        do {
-            if let session = try await codeExchanger.exchangeCode(code: code, codeVerifier: codeVerifier) {
-                try await onSessionEstablished(session)
-                return .authenticated(session)
-            }
-            let message = "Unable to complete sign-in with the authorization callback."
-            authErrorMessage = message
-            return .error(code: "exchange_failed", description: message)
-        } catch {
-            let message = error.localizedDescription
-            authErrorMessage = message
-            return .error(code: "exchange_failed", description: message)
-        }
+    public func signOutLocally() async {
+        _ = await invalidateLocalSession(errorMessage: nil)
     }
 }
 
-/// System browser OAuth PKCE launcher using ASWebAuthenticationSession (never WKWebView).
-@MainActor
-public final class WebAuthSessionLauncher: NSObject, ASWebAuthenticationPresentationContextProviding {
-    private var activeSession: ASWebAuthenticationSession?
+private extension AuthSessionCoordinator {
+    func invalidateLocalSession(errorMessage: String?) async -> StoredAuthSession? {
+        let activeSnapshot = currentSession
+        sessionGeneration &+= 1
+        inFlightRefreshTask = nil
+        inFlightRefreshGeneration = nil
+        pendingRecoveryCode = nil
+        authErrorMessage = errorMessage
+        state = .guest
 
-    public override init() {
-        super.init()
+        let storedSnapshot: StoredAuthSession?
+        if let activeSnapshot {
+            storedSnapshot = activeSnapshot
+        } else {
+            storedSnapshot = await tokenStore.readSession()
+        }
+        await tokenStore.clearAll()
+        await cacheWiper.wipeAccountScopedCaches()
+        return storedSnapshot
     }
 
-    public func start(url: URL, callbackScheme: String) async throws -> URL {
-        try await withCheckedThrowingContinuation { continuation in
-            let session = ASWebAuthenticationSession(
-                url: url,
-                callbackURLScheme: callbackScheme
-            ) { [weak self] callbackURL, error in
-                Task { @MainActor in
-                    self?.activeSession = nil
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else if let callbackURL {
-                        continuation.resume(returning: callbackURL)
-                    } else {
-                        continuation.resume(throwing: CancellationError())
-                    }
-                }
+    func performCoalescedRefresh(expectedGeneration: UInt64) async -> StoredAuthSession? {
+        defer {
+            if inFlightRefreshGeneration == expectedGeneration {
+                inFlightRefreshTask = nil
+                inFlightRefreshGeneration = nil
             }
-            session.presentationContextProvider = self
-            session.prefersEphemeralWebBrowserSession = false
-            self.activeSession = session
-            session.start()
+        }
+        let candidate: StoredAuthSession?
+        if let active = currentSession {
+            candidate = active
+        } else {
+            candidate = await tokenStore.readSession()
+        }
+        guard sessionGeneration == expectedGeneration, let candidate else { return nil }
+        if !candidate.isExpired(nowEpochSec: clock()) {
+            state = .authenticated(candidate)
+            return candidate
+        }
+        let result = await refresher.refreshDetailed(refreshToken: candidate.refreshToken)
+        guard sessionGeneration == expectedGeneration else { return nil }
+        return await applyRefreshResult(result, expectedGeneration: expectedGeneration)
+    }
+
+    func applyRefreshResult(
+        _ result: TokenRefreshResult,
+        expectedGeneration: UInt64
+    ) async -> StoredAuthSession? {
+        switch result {
+        case .refreshed(let refreshed):
+            do {
+                try await tokenStore.writeSession(refreshed)
+            } catch {
+                authErrorMessage = "Could not securely store your refreshed session."
+                return nil
+            }
+            guard sessionGeneration == expectedGeneration else { return nil }
+            authErrorMessage = nil
+            state = .authenticated(refreshed)
+            return refreshed
+        case .invalidSession:
+            _ = await invalidateLocalSession(errorMessage: "Your session expired. Please sign in again.")
+            return nil
+        case .transientOrAmbiguousFailure:
+            if state == .loading {
+                state = .guest
+            }
+            return nil
         }
     }
 
-    public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        #if canImport(UIKit)
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        if let keyWindow = scenes.flatMap(\.windows).first(where: \.isKeyWindow) {
-            return keyWindow
+    func runBoundedCleanup(
+        timeoutNanoseconds: UInt64,
+        operation: @escaping @Sendable () async -> Void
+    ) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await operation()
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: timeoutNanoseconds)
+            }
+            _ = await group.next()
+            group.cancelAll()
         }
-        if let firstScene = scenes.first {
-            return UIWindow(windowScene: firstScene)
-        }
-        #endif
-        return ASPresentationAnchor()
     }
 }

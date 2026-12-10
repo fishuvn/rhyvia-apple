@@ -34,6 +34,7 @@ public final class VenueContributionsStore {
 
     private let remote: any ContributionRemoteDataSource
     private let clock: @Sendable () -> TimeInterval
+    private var sessionGeneration: UInt64 = 0
 
     public init(
         remote: any ContributionRemoteDataSource,
@@ -46,6 +47,7 @@ public final class VenueContributionsStore {
     public func syncSession(_ session: StoredAuthSession?) {
         let validUID = validSession(session)?.userID
         if let previousUID = activeUserID, validUID != previousUID {
+            sessionGeneration &+= 1
             activeUserID = validUID
             cabinetConfirmStates = [:]
             problemReportDraft = nil
@@ -57,6 +59,7 @@ public final class VenueContributionsStore {
             isLoadingHistory = false
             historyError = nil
         } else if activeUserID == nil, let validUID {
+            sessionGeneration &+= 1
             activeUserID = validUID
         }
     }
@@ -193,6 +196,7 @@ public final class VenueContributionsStore {
             isLoadingHistory = false
             return
         }
+        let generation = sessionGeneration
         isLoadingHistory = true
         historyError = nil
         let reportsOutcome = await remote.fetchMyProblemReports(
@@ -205,6 +209,7 @@ public final class VenueContributionsStore {
             submittedBy: valid.userID,
             limit: 25
         )
+        guard sessionGeneration == generation else { return }
         if case .success(let reports) = reportsOutcome {
             myProblemReports = reports
         }

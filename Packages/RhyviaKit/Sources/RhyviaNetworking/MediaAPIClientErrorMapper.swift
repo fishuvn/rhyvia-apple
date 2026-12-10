@@ -36,25 +36,17 @@ enum MediaAPIErrorMapper {
     static func mapMediaAPIError(http: HTTPURLResponse, data: Data, resourceLabel: String) -> AppError {
         let retryHeader = http.value(forHTTPHeaderField: "Retry-After")
         let retryAfter = retryHeader.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-        if let envelope = try? JSONDecoder().decode(MediaErrorEnvelope.self, from: data),
-           let rawCode = envelope.code?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+        if let parsed = NextAPIErrorParser.parse(data),
+           let rawCode = parsed.code?.uppercased(),
            !rawCode.isEmpty {
-            let message = envelope.error?.trimmingCharacters(in: .whitespacesAndNewlines)
-                ?? envelope.message?.trimmingCharacters(in: .whitespacesAndNewlines)
-                ?? "Media request failed (HTTP \(http.statusCode))."
-            if rawCode == "UNCONFIGURED" {
-                return AppError(code: .unavailable, message: message, retryable: envelope.retryable ?? false)
-            }
-            if let canonical = CanonicalErrorCode(rawValue: rawCode) {
-                let defaultRetryable = canonical == .uploadExpired
-                    || canonical == .rateLimited
-                    || canonical == .unavailable
-                return AppError(
-                    code: canonical,
-                    message: message,
-                    retryable: envelope.retryable ?? defaultRetryable,
-                    retryAfterSeconds: canonical == .rateLimited ? (retryAfter ?? 60) : nil
-                )
+            let message = parsed.message ?? "Media request failed (HTTP \(http.statusCode))."
+            if let mapped = mapKnownMediaCode(
+                rawCode: rawCode,
+                message: message,
+                serverRetryable: parsed.retryable,
+                retryAfter: retryAfter
+            ) {
+                return mapped
             }
         }
         return SupabaseErrorMapper.mapError(
@@ -64,11 +56,33 @@ enum MediaAPIErrorMapper {
             retryAfterSeconds: retryAfter
         )
     }
-}
 
-private struct MediaErrorEnvelope: Decodable {
-    let code: String?
-    let error: String?
-    let message: String?
-    let retryable: Bool?
+    private static func mapKnownMediaCode(
+        rawCode: String,
+        message: String,
+        serverRetryable: Bool?,
+        retryAfter: Int?
+    ) -> AppError? {
+        switch rawCode {
+        case "UNCONFIGURED", "PRODUCTION_BUCKET_COLLISION":
+            return AppError(code: .unavailable, message: message, retryable: serverRetryable ?? false)
+        case "STORAGE_ROUTE_MISMATCH":
+            return AppError(code: .conflict, message: message, retryable: serverRetryable ?? false)
+        case "MAINTENANCE_MODE":
+            return AppError(code: .unavailable, message: message, retryable: serverRetryable ?? true)
+        default:
+            guard let canonical = CanonicalErrorCode(rawValue: rawCode) else {
+                return nil
+            }
+            let defaultRetryable = canonical == .uploadExpired
+                || canonical == .rateLimited
+                || canonical == .unavailable
+            return AppError(
+                code: canonical,
+                message: message,
+                retryable: serverRetryable ?? defaultRetryable,
+                retryAfterSeconds: canonical == .rateLimited ? (retryAfter ?? 60) : nil
+            )
+        }
+    }
 }

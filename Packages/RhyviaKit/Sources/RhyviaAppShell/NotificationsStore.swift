@@ -29,6 +29,7 @@ public final class NotificationsStore {
     private let pageSize: Int
     private let nowISO: @Sendable () -> String
     private let clock: @Sendable () -> TimeInterval
+    private var sessionGeneration: UInt64 = 0
 
     public init(
         remote: any NotificationRemoteDataSource,
@@ -45,6 +46,7 @@ public final class NotificationsStore {
     public func syncSession(_ session: StoredAuthSession?) {
         let validUID = validSession(session)?.userID
         if validUID != activeUserID {
+            sessionGeneration &+= 1
             activeUserID = validUID
             items = []
             unreadOnlyFilter = false
@@ -70,6 +72,7 @@ public final class NotificationsStore {
             isLoading = false
             return
         }
+        let generation = sessionGeneration
         isLoading = true
         error = nil
         staleBanner = nil
@@ -79,6 +82,7 @@ public final class NotificationsStore {
             offset: 0,
             unreadOnly: targetUnreadOnly
         )
+        guard sessionGeneration == generation else { return }
         switch outcome {
         case .success(let fetched):
             items = fetched
@@ -99,6 +103,7 @@ public final class NotificationsStore {
     public func loadNextPage(session: StoredAuthSession?) async {
         guard !isLoading, !isLoadingMore, hasMore else { return }
         guard let valid = validSession(session) else { return }
+        let generation = sessionGeneration
         isLoadingMore = true
         let outcome = await remote.fetchNotifications(
             accessToken: valid.accessToken,
@@ -106,6 +111,7 @@ public final class NotificationsStore {
             offset: items.count,
             unreadOnly: unreadOnlyFilter
         )
+        guard sessionGeneration == generation else { return }
         switch outcome {
         case .success(let fetched):
             let existingIDs = Set(items.map(\.id))
@@ -172,12 +178,14 @@ public final class NotificationsStore {
             isLoadingPreferences = false
             return
         }
+        let generation = sessionGeneration
         isLoadingPreferences = true
         preferencesError = nil
         let outcome = await remote.fetchNotificationPreferences(
             accessToken: valid.accessToken,
             userID: valid.userID
         )
+        guard sessionGeneration == generation else { return }
         switch outcome {
         case .success(let loaded):
             preferences = loaded

@@ -39,7 +39,7 @@ public struct MobileMetaResponse: Codable, Equatable, Sendable {
         public init(
             notificationsEnabled: Bool = true,
             mobileModerationEnabled: Bool = true,
-            videoReportsEnabled: Bool = true
+            videoReportsEnabled: Bool = false
         ) {
             self.notificationsEnabled = notificationsEnabled
             self.mobileModerationEnabled = mobileModerationEnabled
@@ -78,6 +78,14 @@ public struct MobileMetaResponse: Codable, Equatable, Sendable {
         self.featureFlags = featureFlags
         self.updatedAt = updatedAt
     }
+
+    /// Web `/api/v1/meta` returns HTTP 200 with default values and `updatedAt == nil` when its
+    /// configuration lookup fails, even when `configured` is `true`. Only responses backed by a
+    /// persisted configuration timestamp are authoritative for clearing or relaxing launch gates.
+    public var isAuthoritative: Bool {
+        guard configured, let updatedAt else { return false }
+        return !updatedAt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 }
 
 public enum VersionGateDecision: Equatable, Sendable {
@@ -108,6 +116,7 @@ public enum VersionGateEvaluator {
 
 public enum RhyviaAppVersion {
     public static let fallbackMarketingVersion = "0.1.0"
+    public static let fallbackBuildNumber = 1
 
     public static func resolve(from bundle: Bundle = .main) -> String {
         resolve(infoDictionaryValue: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
@@ -120,6 +129,19 @@ public enum RhyviaAppVersion {
             return fallbackMarketingVersion
         }
         return raw
+    }
+
+    public static func resolveBuild(from bundle: Bundle = .main) -> Int {
+        resolveBuild(infoDictionaryValue: bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+    }
+
+    public static func resolveBuild(infoDictionaryValue: String?) -> Int {
+        guard let raw = infoDictionaryValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let parsed = Int(raw),
+              parsed > 0 else {
+            return fallbackBuildNumber
+        }
+        return parsed
     }
 }
 

@@ -77,12 +77,14 @@ struct RhyviaApp: App {
     @State private var pendingDeepLink: RhyviaDeepLink?
     private let environment: RhyviaEnvironment
     private let appVersion: String
+    private let appBuild: Int
     private let pushActor: PushTokenLifecycleActor
 
     init() {
         let bundle = Bundle.main
         let env = RhyviaEnvironment.fromBundle(bundle)
         let resolvedVersion = RhyviaAppVersion.resolve(from: bundle)
+        let resolvedBuild = RhyviaAppVersion.resolveBuild(from: bundle)
         let resolvedPushEnv = env.resolvedPushEnvironment(
             fallback: PushTokenLifecycleActor.defaultPushEnvironment
         )
@@ -90,12 +92,15 @@ struct RhyviaApp: App {
 
         self.environment = env
         self.appVersion = resolvedVersion
+        self.appBuild = resolvedBuild
         self._authCoordinator = State(
             initialValue: AuthSessionCoordinator(
                 tokenStore: KeychainTokenStore(),
                 refresher: authClient,
                 cacheWiper: AppAccountCacheWiper(),
-                codeExchanger: authClient
+                codeExchanger: authClient,
+                environment: env,
+                sessionRevoker: authClient
             )
         )
 
@@ -123,6 +128,7 @@ struct RhyviaApp: App {
             AdaptiveRootView(
                 environment: environment,
                 appVersion: appVersion,
+                appBuild: appBuild,
                 pushActor: pushActor,
                 authCoordinator: authCoordinator,
                 incomingDeepLink: $pendingDeepLink
@@ -135,13 +141,7 @@ struct RhyviaApp: App {
                 let coordinator = authCoordinator
                 appDelegate.onDeviceToken = { data in
                     Task {
-                        let session = await MainActor.run { coordinator.currentSession }
-                        let resolvedSession: StoredAuthSession?
-                        if let session {
-                            resolvedSession = session
-                        } else {
-                            resolvedSession = await KeychainTokenStore().readSession()
-                        }
+                        let resolvedSession = await coordinator.ensureValidSession()
                         _ = await actor.didReceiveAPNsDeviceToken(data, session: resolvedSession)
                     }
                 }

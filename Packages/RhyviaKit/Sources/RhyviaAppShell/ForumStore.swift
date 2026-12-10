@@ -234,8 +234,13 @@ public final class ForumStore {
 
 public extension ForumStore {
     @discardableResult
+    func submitThread(resolveSession: () async -> StoredAuthSession?) async -> Result<ForumThreadSummary?, AppError> {
+        await submitThread(session: await resolveSession())
+    }
+
+    @discardableResult
     func submitThread(session: StoredAuthSession?) async -> Result<ForumThreadSummary?, AppError> {
-        syncSession(session)
+        if let valid = validSession(session) { syncSession(valid) }
         guard let draft = threadDraft else {
             return failThread(AppError(code: .validationError, message: "No thread draft active.", retryable: false))
         }
@@ -267,8 +272,13 @@ public extension ForumStore {
     }
 
     @discardableResult
+    func submitReply(resolveSession: () async -> StoredAuthSession?) async -> Result<ForumPostItem?, AppError> {
+        await submitReply(session: await resolveSession())
+    }
+
+    @discardableResult
     func submitReply(session: StoredAuthSession?) async -> Result<ForumPostItem?, AppError> {
-        syncSession(session)
+        if let valid = validSession(session) { syncSession(valid) }
         if let preflightError = validateReplyPreflight(session: session) {
             return failReply(preflightError)
         }
