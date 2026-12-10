@@ -46,68 +46,61 @@ jobs:
       - name: Run SwiftLint (strict)
         run: swiftlint lint --strict
 
-      - name: Run RhyviaKit Swift 6 Package Tests (Strict Concurrency Complete)
-        timeout-minutes: 5
+      - name: Resolve iOS 27 iPhone & iPadOS 27 iPad simulators
+        id: sims
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          def pick(keyword):
+              for prefix in ("iOS-27", "iOS-"):
+                  for rt, devs in sorted(data["devices"].items(), reverse=True):
+                      if prefix in rt:
+                          for d in devs:
+                              if keyword in d.get("name", "") and d.get("isAvailable"):
+                                  return d["udid"], f"{d['name']} ({rt.split('.')[-1]})"
+              raise SystemExit(f"No available {keyword} simulator found")
+          iphone_id, iphone_label = pick("iPhone")
+          ipad_id, ipad_label = pick("iPad")
+          print(f"iphone_udid={iphone_id}")
+          print(f"iphone_label={iphone_label}")
+          print(f"ipad_udid={ipad_id}")
+          print(f"ipad_label={ipad_label}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - name: Run RhyviaKit Swift 6 Package Tests on iOS 27 Simulator (Strict Concurrency Complete)
         working-directory: Packages/RhyviaKit
-        run: swift test --no-parallel -Xswiftc -strict-concurrency=complete
+        run: |
+          xcodebuild test \
+            -scheme RhyviaKit-Package \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.iphone_udid }}" \
+            -resultBundlePath ../../build/RhyviaKit-iOS27.xcresult \
+            -collect-test-diagnostics never \
+            SWIFT_STRICT_CONCURRENCY=complete \
+            CODE_SIGNING_ALLOWED=NO
 
       - name: Generate Xcode project from pinned project.yml
         run: xcodegen generate
 
       - name: Build & Test on iPhone Simulator (iOS 27)
         run: |
-          IPHONE_UDID=$(python3 - <<'PY'
-          import json, subprocess
-          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-          for rt, devs in sorted(data["devices"].items(), reverse=True):
-              if "iOS-27" in rt:
-                  for d in devs:
-                      if "iPhone" in d.get("name", "") and d.get("isAvailable"):
-                          print(d["udid"])
-                          raise SystemExit(0)
-          for rt, devs in sorted(data["devices"].items(), reverse=True):
-              if "iOS-" in rt:
-                  for d in devs:
-                      if "iPhone" in d.get("name", "") and d.get("isAvailable"):
-                          print(d["udid"])
-                          raise SystemExit(0)
-          raise SystemExit("No available iPhone simulator found")
-          PY
-          )
-          echo "Selected iOS 27 iPhone simulator UDID: $IPHONE_UDID"
+          echo "Testing on ${{ steps.sims.outputs.iphone_label }}"
           xcodebuild test \
             -project Rhyvia.xcodeproj \
             -scheme Rhyvia \
-            -destination "platform=iOS Simulator,id=$IPHONE_UDID" \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.iphone_udid }}" \
             -resultBundlePath build/iPhone-iOS27.xcresult \
             -collect-test-diagnostics never \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Build & Test on iPad Simulator (iPadOS 27)
         run: |
-          IPAD_UDID=$(python3 - <<'PY'
-          import json, subprocess
-          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-          for rt, devs in sorted(data["devices"].items(), reverse=True):
-              if "iOS-27" in rt:
-                  for d in devs:
-                      if "iPad" in d.get("name", "") and d.get("isAvailable"):
-                          print(d["udid"])
-                          raise SystemExit(0)
-          for rt, devs in sorted(data["devices"].items(), reverse=True):
-              if "iOS-" in rt:
-                  for d in devs:
-                      if "iPad" in d.get("name", "") and d.get("isAvailable"):
-                          print(d["udid"])
-                          raise SystemExit(0)
-          raise SystemExit("No available iPad simulator found")
-          PY
-          )
-          echo "Selected iPadOS 27 iPad simulator UDID: $IPAD_UDID"
+          echo "Testing on ${{ steps.sims.outputs.ipad_label }}"
           xcodebuild test \
             -project Rhyvia.xcodeproj \
             -scheme Rhyvia \
-            -destination "platform=iOS Simulator,id=$IPAD_UDID" \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.ipad_udid }}" \
             -resultBundlePath build/iPad-iPadOS27.xcresult \
             -collect-test-diagnostics never \
             CODE_SIGNING_ALLOWED=NO
