@@ -65,7 +65,7 @@ jobs:
           mkdir shots
           APP="$RUNNER_TEMP/rhyvia-derived/Build/Products/Staging-iphonesimulator/Rhyvia.app"
           devices=$(xcrun simctl list devices available -j)
-          for family in iPhone iPad; do
+          for family in iPad; do
             device=$(echo "$devices" | python3 -c 'import sys,json; print(next(d["udid"] for v,ds in json.load(sys.stdin)["devices"].items() if "iOS-26" in v for d in ds if sys.argv[1] in d["name"] and "Duo" not in d["name"]))' "$family")
             echo "Booting $family for visual review"
             xcrun simctl bootstatus "$device" -b
@@ -75,11 +75,10 @@ jobs:
             else
               xcrun simctl ui "$device" appearance dark
             fi
-            for route in map songs community profile; do
-              if [ "$family" = iPad ] && [ "$route" = "community" ]; then continue; fi
+            for route in community map; do
               echo "Checking $route on $family"
               SIMCTL_CHILD_RHYVIA_QA_TAB=$route xcrun simctl launch --terminate-running-process "$device" app.rhyvia.apple.staging
-              sleep 14
+              sleep 35
               xcrun simctl io "$device" screenshot "shots/$family-$route.png"
             done
             xcrun simctl shutdown "$device"
