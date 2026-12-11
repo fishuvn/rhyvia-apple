@@ -1,4 +1,4 @@
-name: Inspect staging layouts
+name: Inspect iOS 26 staging layouts
 on:
   push:
     branches:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   render:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     env:
       RHYVIA_SOURCE_COMMIT: 'a628dca88ab81919d7b0d8c21ab3db192b418579'
@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild -version
-          xcrun --sdk iphonesimulator --show-sdk-version | grep -Eq '^27\.'
+          xcrun --sdk iphonesimulator --show-sdk-version | grep -Eq '^26\.'
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           # Simulator-only route selection. The device package is built separately from the unmodified commit.
           python3 - <<'PY'
@@ -66,14 +66,20 @@ jobs:
           APP="$RUNNER_TEMP/rhyvia-derived/Build/Products/Staging-iphonesimulator/Rhyvia.app"
           devices=$(xcrun simctl list devices available -j)
           for family in iPhone iPad; do
-            device=$(echo "$devices" | python3 -c 'import sys,json; print(next(d["udid"] for v,ds in json.load(sys.stdin)["devices"].items() if "iOS-27" in v for d in ds if sys.argv[1] in d["name"]))' "$family")
+            device=$(echo "$devices" | python3 -c 'import sys,json; print(next(d["udid"] for v,ds in json.load(sys.stdin)["devices"].items() if "iOS-26" in v for d in ds if sys.argv[1] in d["name"] and "Duo" not in d["name"]))' "$family")
+            echo "Booting $family for visual review"
             xcrun simctl bootstatus "$device" -b
             xcrun simctl install "$device" "$APP"
-            xcrun simctl ui "$device" appearance dark
+            if [ "$family" = iPad ]; then
+              xcrun simctl ui "$device" appearance light
+            else
+              xcrun simctl ui "$device" appearance dark
+            fi
             for route in map songs community profile; do
               if [ "$family" = iPad ] && [ "$route" = "community" ]; then continue; fi
+              echo "Checking $route on $family"
               SIMCTL_CHILD_RHYVIA_QA_TAB=$route xcrun simctl launch --terminate-running-process "$device" app.rhyvia.apple.staging
-              sleep 6
+              sleep 12
               xcrun simctl io "$device" screenshot "shots/$family-$route.png"
             done
             xcrun simctl shutdown "$device"
