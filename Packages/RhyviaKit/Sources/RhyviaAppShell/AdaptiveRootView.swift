@@ -45,6 +45,7 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
+    @Environment(\.colorScheme) private var colorScheme
     @State private var navigationState: RootNavigationState
     @State private var catalogStore: CatalogFeatureStore
     @State private var venueStore: VenueDiscoveryStore
@@ -152,7 +153,7 @@ public struct AdaptiveRootView<MapCanvas: View>: View {
                     }
             }
         }
-        .tint(RhyviaColor.terracotta)
+        .tint(colorScheme == .dark ? RhyviaColor.nightTerracotta : RhyviaColor.terracotta)
         .onChange(of: launchGateStore.mapStyles) { _, newStyles in
             if let newStyles {
                 venueStore.applyMapStyles(newStyles)
@@ -280,7 +281,8 @@ private extension AdaptiveRootView {
                 store: forumStore,
                 moderationStore: moderationStore,
                 currentSession: sessionProvider,
-                resolveSession: resolveValidSession
+                resolveSession: resolveValidSession,
+                onSignIn: { navigationState.selectedDestination = .profile }
             )
         }
     }

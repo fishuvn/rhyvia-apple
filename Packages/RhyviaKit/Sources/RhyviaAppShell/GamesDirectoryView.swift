@@ -96,28 +96,26 @@ private struct GameDirectoryCard: View {
 
     var body: some View {
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
+            HStack(spacing: 12) {
+                ArcadeArtwork(scene: .songs)
+                    .frame(width: 52, height: 52)
+                VStack(alignment: .leading, spacing: 5) {
                     Text(game.name)
-                        .font(.headline)
+                        .font(.system(.headline, design: .rounded, weight: .bold))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Spacer()
-                    Text(game.shortName)
-                        .font(.caption.monospaced().weight(.semibold))
-                        .foregroundStyle(RhyviaColor.terracotta)
+                    Text(game.publisher)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("Level \(preset.levelScale) · \(preset.chartTypes.joined(separator: ", "))")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
                 }
-                Text("Publisher: \(game.publisher)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text("Scale \(preset.levelScale) · Charts: \(preset.chartTypes.joined(separator: ", "))")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
-            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 22))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -134,16 +132,18 @@ public struct CatalogEmptyView: View {
     let action: () -> Void
 
     public var body: some View {
-        VStack(spacing: 12) {
-            StatusPill(label: title, tone: .warning)
-            Text(detail)
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button(actionTitle, action: action)
-                .buttonStyle(.bordered)
+        ScrollView {
+            ContentUnavailableView {
+                Label(title, systemImage: "music.note.list")
+            } description: {
+                Text(detail)
+            } actions: {
+                Button(actionTitle, action: action)
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+            }
+            .padding(.vertical, 8)
         }
-        .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

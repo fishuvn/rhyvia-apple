@@ -243,29 +243,53 @@ private extension ProfileManagementView {
 }
 
 struct GuestSignInSection: View {
+    @Environment(\.colorScheme) private var scheme
     let isAuthConfigured: Bool
     let isSigningIn: Bool
     let onStartOAuthSignIn: ((OAuthProvider) -> Void)?
 
     var body: some View {
+        Section {
+            ArcadeBanner(
+                scene: .profile, title: "RHYVIA", detail: "Your player profile", actionable: false
+            )
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        }
         Section("Sign In") {
-            Text("Sign in to view your inbox, manage preferences, submit arcade updates, and edit your profile.")
+            Text("Join discussions, report cabinet updates and see replies in your inbox.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if isAuthConfigured, let onStartOAuthSignIn {
-                Button(OAuthProvider.discord.label) {
-                    onStartOAuthSignIn(.discord)
+                VStack(spacing: 12) {
+                    providerButton(.discord, symbol: "bubble.left.and.bubble.right.fill", action: onStartOAuthSignIn)
+                    providerButton(.google, symbol: "person.crop.circle.fill", action: onStartOAuthSignIn)
+                    if isSigningIn {
+                        ProgressView("Waiting for sign-in…").font(.subheadline)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(isSigningIn)
-                Button(OAuthProvider.google.label) {
-                    onStartOAuthSignIn(.google)
-                }
-                .buttonStyle(.bordered)
+                .padding(.vertical, 6)
                 .disabled(isSigningIn)
             } else {
                 StatusPill(label: "Sign-in is not configured in this build.", tone: .warning)
             }
         }
+    }
+
+    private func providerButton(
+        _ provider: OAuthProvider,
+        symbol: String,
+        action: @escaping (OAuthProvider) -> Void
+    ) -> some View {
+        Button { action(provider) } label: {
+            Label(provider.label, systemImage: symbol)
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 32)
+                .padding(.vertical, 2)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .tint(provider == .discord ? Color(red: 0.29, green: 0.32, blue: 0.84) : Color.primary)
+        .foregroundStyle(provider == .discord ? Color.white : (scheme == .dark ? Color.black : Color.white))
     }
 }

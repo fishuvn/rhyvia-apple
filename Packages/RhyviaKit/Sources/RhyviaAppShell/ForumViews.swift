@@ -6,20 +6,24 @@ import RhyviaDesignSystem
 public struct ForumDiscoveryView: View {
     @Bindable private var store: ForumStore
     private let moderationStore: ModerationStore?
+    @State private var searchDraft = ""
     @State private var showNewThreadSheet = false
     private let currentSession: () -> StoredAuthSession?
+    private let onSignIn: (() -> Void)?
     private let resolveSession: (@MainActor () async -> StoredAuthSession?)?
 
     public init(
         store: ForumStore,
         moderationStore: ModerationStore? = nil,
         currentSession: @escaping () -> StoredAuthSession? = { nil },
-        resolveSession: (@MainActor () async -> StoredAuthSession?)? = nil
+        resolveSession: (@MainActor () async -> StoredAuthSession?)? = nil,
+        onSignIn: (() -> Void)? = nil
     ) {
         self.store = store
         self.moderationStore = moderationStore
         self.currentSession = currentSession
         self.resolveSession = resolveSession
+        self.onSignIn = onSignIn
     }
 
     public var body: some View {
@@ -72,8 +76,23 @@ public struct ForumDiscoveryView: View {
                 Section { StatusPill(label: restriction, tone: .critical) }
             }
             Section {
-                categoryFilterBar
-                sortPickerBar
+                composeAction
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
+            Section {
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        categoryFilterBar.fixedSize()
+                        Spacer()
+                        sortPickerBar.fixedSize()
+                    }
+                    VStack(alignment: .leading) {
+                        categoryFilterBar
+                        sortPickerBar
+                    }
+                }
+                .buttonStyle(.borderless)
             }
             if let stale = store.staleBanner {
                 Section { StatusPill(label: stale, tone: .warning) }
@@ -92,18 +111,14 @@ public struct ForumDiscoveryView: View {
             threadsSection
         }
         .navigationTitle("Community")
-        .searchable(text: $store.searchQuery, prompt: "Search discussions")
+        .searchable(text: $searchDraft, prompt: "Search discussions")
+        .onAppear { searchDraft = store.searchQuery }
         .onSubmit(of: .search) {
-            Task { await store.loadThreads(session: currentSession(), searchQuery: store.searchQuery) }
+            Task { await store.loadThreads(session: currentSession(), searchQuery: searchDraft) }
         }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("New Thread") {
-                    let defaultCat = store.selectedCategoryID ?? store.categories.first?.id ?? ""
-                    store.startThreadDraft(categoryID: defaultCat)
-                    showNewThreadSheet = true
-                }
-                .disabled(moderationStore?.accountSafety.isBanned == true)
+        .onChange(of: searchDraft) { previous, current in
+            if !previous.isEmpty && current.isEmpty && !store.searchQuery.isEmpty {
+                Task { await store.loadThreads(session: currentSession(), searchQuery: "") }
             }
         }
         .refreshable {
@@ -111,27 +126,50 @@ public struct ForumDiscoveryView: View {
         }
     }
 
+    private func resetFilters() async {
+        await store.loadThreads(session: currentSession(), keepCategory: false, searchQuery: "")
+        searchDraft = ""
+    }
+
+    private var composeAction: some View {
+        let guest = currentSession() == nil
+        return Button {
+            if guest {
+                onSignIn?()
+            } else {
+                let category = store.selectedCategoryID ?? store.categories.first?.id ?? ""
+                store.startThreadDraft(categoryID: category)
+                showNewThreadSheet = true
+            }
+        } label: {
+            ArcadeBanner(
+                scene: .community,
+                title: guest ? "Join in" : "New thread",
+                detail: guest ? "Sign in to post or reply" : "Start a discussion"
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(moderationStore?.accountSafety.isBanned == true || (guest && onSignIn == nil))
+    }
+
     private var categoryFilterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                categoryButton(title: "All", isSelected: store.selectedCategoryID == nil) {
-                    Task { await store.loadThreads(session: currentSession(), categoryID: nil, keepCategory: false) }
-                }
-                ForEach(store.categories) { cat in
-                    categoryButton(title: cat.name, isSelected: store.selectedCategoryID == cat.id) {
-                        Task {
-                            await store.loadThreads(session: currentSession(), categoryID: cat.id, keepCategory: false)
-                        }
+        let selected = store.categories.first { $0.id == store.selectedCategoryID }
+        return Menu {
+            Button("All topics") {
+                Task { await store.loadThreads(session: currentSession(), keepCategory: false) }
+            }
+            ForEach(store.categories) { category in
+                Button(category.name) {
+                    Task {
+                        await store.loadThreads(session: currentSession(), categoryID: category.id, keepCategory: false)
                     }
                 }
             }
+        } label: {
+            Label(selected?.name ?? "All topics", systemImage: "number")
+                .font(.subheadline.bold())
+                .frame(minHeight: 44)
         }
-    }
-
-    private func categoryButton(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
-            .buttonStyle(.bordered)
-            .tint(isSelected ? RhyviaColor.terracotta : .secondary)
     }
 
     private var sortPickerBar: some View {
@@ -148,20 +186,35 @@ public struct ForumDiscoveryView: View {
                 Text(option.label).tag(option)
             }
         }
-        .pickerStyle(.segmented)
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .frame(minHeight: 44)
     }
 
     @ViewBuilder
     private var threadsSection: some View {
         if store.isLoadingThreads && store.threads.isEmpty {
             Section { ProgressView("Loading discussions...") }
-        } else if store.threads.isEmpty {
+        } else if store.threads.isEmpty && store.error == nil {
+            let filtered = !store.searchQuery.isEmpty || store.selectedCategoryID != nil
             Section {
-                Text("No discussions match your filter yet.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                ContentUnavailableView {
+                    Label(filtered ? "No matching threads" : "No threads yet", systemImage: "text.bubble")
+                } description: {
+                    Text(filtered ? "Try another topic or search." : "Be the first to share a tip or an arcade find.")
+                } actions: {
+                    if filtered {
+                        Button("Clear filters") {
+                            Task {
+                                await resetFilters()
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+                .listRowBackground(Color.clear)
             }
-        } else {
+        } else if !store.threads.isEmpty {
             Section {
                 ForEach(store.threads) { thread in
                     Button {
@@ -189,168 +242,6 @@ public struct ForumDiscoveryView: View {
                     }
                     .disabled(store.isLoadingMoreThreads)
                 }
-            }
-        }
-    }
-}
-
-private struct ForumThreadDetailView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Bindable var store: ForumStore
-    let moderationStore: ModerationStore?
-    let detail: ForumThreadDetailState
-    let currentSession: () -> StoredAuthSession?
-    var resolveSession: (@MainActor () async -> StoredAuthSession?)?
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                List {
-                    if let restriction = moderationStore?.accountSafety.restrictionBanner {
-                        Section { StatusPill(label: restriction, tone: .critical) }
-                    }
-                    if let stale = detail.staleBanner {
-                        Section { StatusPill(label: stale, tone: .warning) }
-                    }
-                    if let unavailable = detail.targetPostUnavailableBanner {
-                        Section { StatusPill(label: unavailable, tone: .warning) }
-                    }
-                    if let err = detail.error, detail.thread == nil {
-                        Section { StatusPill(label: err.message, tone: .critical) }
-                    }
-                    if let thread = detail.thread {
-                        Section {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(thread.title).font(.title3.weight(.bold))
-                                Text("\(thread.author.displayLabel) · \(thread.createdAt)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                SafeMarkdownBodyView(markdown: thread.body)
-                                if let moderationStore {
-                                    ForumThreadActionsBar(
-                                        thread: thread,
-                                        moderationStore: moderationStore,
-                                        currentSession: currentSession
-                                    ) {
-                                        Task {
-                                            await store.openThread(threadID: thread.id, session: currentSession())
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Section("Replies (\(detail.posts.count))") {
-                            ForEach(detail.posts) { post in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack {
-                                        Text(post.author.displayLabel).font(.caption.weight(.semibold))
-                                        Spacer()
-                                        Text(post.createdAt).font(.caption2).foregroundStyle(.tertiary)
-                                    }
-                                    if detail.highlightedPostID == post.id {
-                                        StatusPill(label: "Linked reply", tone: .healthy)
-                                    }
-                                    if post.isHidden {
-                                        StatusPill(label: "Hidden by moderator", tone: .critical)
-                                    }
-                                    SafeMarkdownBodyView(markdown: post.body)
-                                    if let moderationStore {
-                                        ForumPostActionsBar(
-                                            post: post,
-                                            moderationStore: moderationStore,
-                                            currentSession: currentSession
-                                        ) {
-                                            Task {
-                                                await store.openThread(threadID: thread.id, session: currentSession())
-                                            }
-                                        }
-                                    }
-                                }
-                                .padding(.vertical, 4)
-                                .id(post.id)
-                            }
-                            if detail.hasMorePosts {
-                                Button(detail.isLoadingMorePosts ? "Loading..." : "Load More Replies") {
-                                    Task { await store.loadMorePosts(session: currentSession()) }
-                                }
-                                .disabled(detail.isLoadingMorePosts)
-                            }
-                        }
-                    } else if detail.isLoading {
-                        Section { ProgressView("Loading thread...") }
-                    }
-                }
-                .onChange(of: detail.highlightedPostID) { _, newTarget in
-                    if let newTarget {
-                        if reduceMotion {
-                            proxy.scrollTo(newTarget, anchor: .center)
-                        } else {
-                            withAnimation { proxy.scrollTo(newTarget, anchor: .center) }
-                        }
-                    }
-                }
-            }
-            replyComposerFooter
-        }
-        .navigationTitle("Discussion")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Back") { store.closeThreadDetail() }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var replyComposerFooter: some View {
-        if let thread = detail.thread {
-            VStack(alignment: .leading, spacing: 6) {
-                if case .failed(let err) = store.replyWriteState {
-                    StatusPill(label: err.message, tone: .critical)
-                } else if case .succeeded(_, let dup) = store.replyWriteState {
-                    StatusPill(label: dup ? "Reply already received" : "Reply posted", tone: .healthy)
-                }
-                if thread.isLocked || thread.isHidden || moderationStore?.accountSafety.isBanned == true {
-                    StatusPill(label: "Replies are disabled for this thread or account", tone: .warning)
-                } else {
-                    replyInputRow
-                }
-            }
-            .padding(12)
-        }
-    }
-
-    @ViewBuilder
-    private var replyInputRow: some View {
-        let replyBody = (store.replyDraft?.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let field = TextField(
-            "Write a reply...",
-            text: Binding(
-                get: { store.replyDraft?.body ?? "" },
-                set: { store.replyDraft?.body = $0 }
-            )
-        )
-        .textFieldStyle(.roundedBorder)
-        let button = Button("Reply") {
-            Task {
-                _ = await store.submitReply {
-                    if let resolveSession { return await resolveSession() }
-                    return currentSession()
-                }
-            }
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(replyBody.isEmpty)
-
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 8) {
-                field
-                button
-            }
-        } else {
-            HStack(spacing: 8) {
-                field
-                button
             }
         }
     }

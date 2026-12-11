@@ -27,7 +27,6 @@ public struct SongsBrowserView: View {
     public var body: some View {
         VStack(spacing: 0) {
             sortAndFilterBar
-            Divider()
             contentBody
         }
         .navigationTitle("Songs")
@@ -35,7 +34,18 @@ public struct SongsBrowserView: View {
         .navigationDestination(isPresented: $showGamesDirectory) {
             GamesDirectoryView(store: store) { game in
                 showGamesDirectory = false
-                Task { await store.openGameSongs(slug: game.slug) }
+                Task {
+                    await store.openGameSongs(slug: game.slug)
+                    searchDraft = store.songQuery.query ?? ""
+                }
+            }
+        }
+        .onChange(of: searchDraft) { oldText, newText in
+            if newText.isEmpty && !oldText.isEmpty && store.songQuery.query?.isEmpty == false {
+                var next = store.songQuery
+                next.query = nil
+                next.page = 1
+                Task { await store.searchSongs(next) }
             }
         }
         .onSubmit(of: .search) {
@@ -71,75 +81,78 @@ public struct SongsBrowserView: View {
     }
 
     private var sortAndFilterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                browseGamesChip
-                ForEach(SongSortOption.allCases) { option in
-                    sortOptionChip(option)
+        VStack(spacing: 4) {
+            if !hasFilters {
+                Button { showGamesDirectory = true } label: {
+                    ArcadeBanner(scene: .songs, title: "Browse Games", detail: "Chart types and difficulty levels")
                 }
-                if let gameSlug = store.songQuery.gameSlug {
-                    StatusPill(label: "Game: \(gameSlug)", tone: .healthy)
-                }
-                if let difficulty = store.songQuery.difficulty {
-                    StatusPill(label: "Diff: \(difficulty)", tone: .healthy)
-                }
-                if store.songQuery.gameSlug != nil || store.songQuery.difficulty != nil
-                    || store.songQuery.genre != nil || store.songQuery.version != nil
-                    || store.songQuery.minLevel != nil || store.songQuery.maxLevel != nil {
-                    Button("Reset") {
-                        searchDraft = ""
-                        Task { await store.clearSongFilters() }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Browse Games")
+            }
+            HStack {
+                if hasFilters {
+                    Button {
+                        Task { await resetSearch() }
+                    } label: {
+                        Label("Clear filters", systemImage: "xmark.circle.fill")
                     }
-                    .buttonStyle(.bordered)
+                } else {
+                    Text("Song catalog").font(.headline)
+                }
+                Spacer()
+                Menu {
+                    ForEach(SongSortOption.allCases) { option in
+                        Button { selectSort(option) } label: {
+                            if store.songQuery.sort == option {
+                                Label(option.displayLabel, systemImage: "checkmark")
+                            } else {
+                                Text(option.displayLabel)
+                            }
+                        }
+                    }
+                } label: {
+                    Label(store.songQuery.sort.displayLabel, systemImage: "arrow.up.arrow.down")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 44)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-        }
-    }
-
-    private var browseGamesChip: some View {
-        Button {
-            showGamesDirectory = true
-        } label: {
-            Label("Browse Games", systemImage: "gamecontroller")
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(RhyviaColor.terracotta.opacity(0.16), in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Browse Games")
-    }
-
-    private func sortOptionChip(_ option: SongSortOption) -> some View {
-        let selected = store.songQuery.sort == option
-        return Button {
-            Task {
-                await store.updateSongFilters(
-                    SongFilterUpdate(
-                        gameSlug: store.songQuery.gameSlug,
-                        genre: store.songQuery.genre,
-                        difficulty: store.songQuery.difficulty,
-                        minLevel: store.songQuery.minLevel,
-                        maxLevel: store.songQuery.maxLevel,
-                        version: store.songQuery.version,
-                        sort: option
-                    )
-                )
+            if hasFilters {
+                HStack {
+                    Button("Browse Games") { showGamesDirectory = true }
+                    Spacer()
+                    Text(filterDescription).foregroundStyle(.secondary)
+                }
+                .font(.subheadline)
+                .frame(minHeight: 44)
             }
-        } label: {
-            Text(option.displayLabel)
-                .font(.caption.weight(.medium))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    selected ? RhyviaColor.terracotta.opacity(0.2) : Color.secondary.opacity(0.1),
-                    in: Capsule()
-                )
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+    }
+
+    private var filterDescription: String {
+        let query = store.songQuery
+        let game = store.allGames.first { $0.slug == query.gameSlug }?.name ?? query.gameSlug
+        let fields = [game, query.difficulty, query.version, query.genre]
+        return fields.compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var hasFilters: Bool {
+        let query = store.songQuery
+        return query.gameSlug != nil || query.difficulty != nil || query.genre != nil
+            || query.version != nil || query.minLevel != nil || query.maxLevel != nil
+    }
+
+    private func resetSearch() async {
+        await store.clearSongFilters()
+        searchDraft = ""
+    }
+
+    private func selectSort(_ option: SongSortOption) {
+        var next = store.songQuery
+        next.sort = option
+        next.page = 1
+        Task { await store.searchSongs(next) }
     }
 
     @ViewBuilder
@@ -153,17 +166,20 @@ public struct SongsBrowserView: View {
                 Task { await store.searchSongs() }
             }
         case .empty(let hasActiveFilters):
-            CatalogEmptyView(
-                title: "No songs found",
-                detail: hasActiveFilters
-                    ? "Try clearing or broadening your search filters."
-                    : "No songs are currently available in this catalog.",
-                actionTitle: hasActiveFilters ? "Clear Filters" : "Retry"
-            ) {
-                if hasActiveFilters {
-                    searchDraft = ""
-                    Task { await store.clearSongFilters() }
-                } else {
+            if hasActiveFilters {
+                CatalogEmptyView(
+                    title: "No matching songs",
+                    detail: "Try another title or change the filters.",
+                    actionTitle: "Show all songs"
+                ) {
+                    Task { await resetSearch() }
+                }
+            } else {
+                CatalogEmptyView(
+                    title: "No songs yet",
+                    detail: "The catalog is empty. Browse Games to explore chart types and level scales.",
+                    actionTitle: "Refresh"
+                ) {
                     Task { await store.searchSongs() }
                 }
             }
@@ -230,8 +246,8 @@ private struct SongRowContent: View {
                     .lineLimit(2)
                 Spacer()
                 Text(song.gameName)
-                    .font(.caption.monospaced().weight(.medium))
-                    .foregroundStyle(RhyviaColor.terracotta)
+                    .font(.caption.bold())
+                    .foregroundStyle(.tint)
             }
             Text(metadataLine)
                 .font(.subheadline)

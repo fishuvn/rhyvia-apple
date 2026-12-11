@@ -16,6 +16,7 @@ public struct VenueDiscoveryView<MapCanvas: View>: View {
     private let mediaUploadStore: MediaUploadStore?
     private let currentSession: () -> StoredAuthSession?
     private let mapCanvas: (VenueMapCanvasProps) -> MapCanvas
+    @State private var showingFilters = false
     @State private var showPadSidebar = true
 
     public init(
@@ -50,7 +51,6 @@ public struct VenueDiscoveryView<MapCanvas: View>: View {
     public var body: some View {
         VStack(spacing: 0) {
             topHeaderBar
-            VenueFilterStripView(store: store, games: games)
             VenueStatusBannersView(store: store)
             if isRegularLayout {
                 iPadSplitBody
@@ -64,6 +64,9 @@ public struct VenueDiscoveryView<MapCanvas: View>: View {
                 store.handleSceneDidBecomeBackground()
             }
         }
+        .sheet(isPresented: $showingFilters) {
+            VenueFilterStripView(store: store, games: games)
+        }
         .sheet(item: $store.detailPresentation) { presentation in
             VenueDetailSheetView(
                 presentation: presentation,
@@ -76,32 +79,31 @@ public struct VenueDiscoveryView<MapCanvas: View>: View {
     }
 
     private var topHeaderBar: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 8) {
-                    headerTitleBlock
-                    topHeaderActions
-                }
-            } else {
-                HStack(spacing: 8) {
-                    headerTitleBlock
-                    Spacer()
-                    topHeaderActions
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                headerTitleBlock.fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                topHeaderActions.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                headerTitleBlock
+                topHeaderActions
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.bar)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(.white)
+        .background(ArcadeBackdrop(scene: .map))
     }
 
     private var headerTitleBlock: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Arcade Map")
-                .font(.title3.bold())
+                .font(.system(.title2, design: .rounded, weight: .black).italic())
             Text(summaryLine)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundStyle(ArcadeScene.map.highlight)
         }
         .accessibilityElement(children: .combine)
     }
@@ -110,6 +112,9 @@ public struct VenueDiscoveryView<MapCanvas: View>: View {
         let cabs = store.clusterOutput.totalCabinets
         let venues = store.clusterOutput.totalVenues
         let unknown = store.clusterOutput.unknownInventoryVenueCount
+        if store.isUnconfigured { return "Venue search unavailable" }
+        if store.isLoading && !store.hasLoadedOnce { return "Finding arcades…" }
+        if store.error != nil && store.qualifyingVenues.isEmpty { return "Couldn’t load arcades" }
         if unknown > 0 {
             return "\(cabs) cabs · \(venues) venues · \(unknown) unknown"
         }
@@ -117,55 +122,55 @@ public struct VenueDiscoveryView<MapCanvas: View>: View {
     }
 
     private var topHeaderActions: some View {
-        HStack(spacing: 4) {
-            Button {
-                store.locateMeOnce()
-            } label: {
-                if store.isLocating {
-                    ProgressView()
-                        .frame(minWidth: 44, minHeight: 44)
-                } else {
-                    Image(systemName: "location")
-                        .frame(minWidth: 44, minHeight: 44)
-                }
+        HStack(spacing: 0) {
+            Button { showingFilters = true } label: {
+                Image(systemName: store.hasActiveFilters ? "slider.horizontal.3.circle.fill" : "slider.horizontal.3")
+                    .foregroundStyle(store.hasActiveFilters ? ArcadeScene.map.highlight : Color.white)
+                    .frame(width: 44, height: 44)
             }
-            .disabled(store.isLocating)
-            .accessibilityLabel("Locate Me")
-
-            Button {
-                store.refresh()
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .frame(minWidth: 44, minHeight: 44)
+            .accessibilityLabel(store.hasActiveFilters ? "Edit active filters" : "Filter arcades")
+            Button { store.refresh() } label: {
+                Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
             }
             .disabled(store.isLoading || store.isUnconfigured)
             .accessibilityLabel("Refresh venues")
-
-            if isRegularLayout {
-                Button {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                        showPadSidebar.toggle()
-                    }
-                } label: {
-                    Label(showPadSidebar ? "Hide List" : "Show List", systemImage: "sidebar.left")
-                        .font(.caption.weight(.semibold))
-                        .frame(minHeight: 44)
+            Button { store.locateMeOnce() } label: {
+                Group {
+                    if store.isLocating { ProgressView().tint(.white) } else { Image(systemName: "location.fill") }
                 }
-                .buttonStyle(.bordered)
-            } else {
-                let isMap = store.viewMode == .map
-                Button {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                        store.viewMode = isMap ? .list : .map
-                    }
-                } label: {
-                    Label(isMap ? "List" : "Map", systemImage: isMap ? "list.bullet" : "map")
-                        .font(.caption.weight(.semibold))
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.bordered)
+                .frame(width: 44, height: 44)
             }
+            .disabled(store.isLocating)
+            .accessibilityLabel("Locate Me")
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                    if isRegularLayout {
+                        showPadSidebar.toggle()
+                    } else {
+                        store.viewMode = store.viewMode == .map ? .list : .map
+                    }
+                }
+            } label: {
+                Image(systemName: listActionIcon)
+                    .frame(width: 44, height: 44)
+                    .foregroundStyle(ArcadeScene.map.ink)
+                    .background(ArcadeScene.map.highlight, in: Circle())
+            }
+            .accessibilityLabel(listActionLabel)
         }
+        .buttonStyle(.plain)
+        .font(.body.bold())
+        .background(.black.opacity(0.38), in: Capsule())
+    }
+
+    private var listActionIcon: String {
+        if isRegularLayout { return "sidebar.left" }
+        return store.viewMode == .map ? "list.bullet" : "map"
+    }
+
+    private var listActionLabel: String {
+        if isRegularLayout { return showPadSidebar ? "Hide list" : "Show list" }
+        return store.viewMode == .map ? "Show venue list" : "Show map"
     }
 
     private var iPhoneCompactBody: some View {
@@ -251,6 +256,7 @@ private struct VenueMapOverlayControls: View {
                     Spacer()
                     returnToLocationButton
                         .padding(12)
+                        .padding(.bottom, 36)
                 }
             }
         }
@@ -271,7 +277,24 @@ private struct VenueMapOverlayControls: View {
                 .tint(RhyviaColor.terracotta)
             }
             if store.isLoading {
-                StatusPill(label: "Updating venues...", tone: .healthy)
+                ProgressView("Updating arcades…")
+                    .padding(12)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+            } else if store.hasLoadedOnce && store.qualifyingVenues.isEmpty
+                        && !store.areaDirty && !store.isUnconfigured && store.error == nil {
+                VStack(spacing: 6) {
+                    Text(store.hasActiveFilters ? "No matching arcades" : "No arcades in this area")
+                        .font(.headline)
+                    if store.hasActiveFilters {
+                        Button("Clear filters") { store.clearAllFilters() }.frame(minHeight: 44)
+                    } else {
+                        Text("Move the map to explore another area.").font(.subheadline)
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .padding(14)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+                .padding(.horizontal, 12)
             }
             Spacer()
         }
@@ -282,12 +305,12 @@ private struct VenueMapOverlayControls: View {
         Button {
             store.returnToUserLocation()
         } label: {
-            Label("My location", systemImage: "location.fill")
-                .font(.caption.weight(.semibold))
-                .frame(minHeight: 44)
+            Image(systemName: "location.fill")
+                .font(.body.bold())
+                .frame(width: 48, height: 48)
         }
-        .buttonStyle(.bordered)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .buttonStyle(.plain)
+        .background(.regularMaterial, in: Circle())
         .accessibilityLabel("Return map to my location")
     }
 }

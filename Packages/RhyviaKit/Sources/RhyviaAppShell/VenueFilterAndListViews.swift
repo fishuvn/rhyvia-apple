@@ -3,7 +3,7 @@ import RhyviaCore
 import RhyviaDesignSystem
 
 public struct VenueFilterStripView: View {
-    private static let minCabinetChoices = [0, 2, 5, 10]
+    @Environment(\.dismiss) private var dismiss
     private let store: VenueDiscoveryStore
     private let games: [Game]
 
@@ -13,117 +13,64 @@ public struct VenueFilterStripView: View {
     }
 
     public var body: some View {
-        VStack(spacing: 6) {
-            gameChipsRow
-            inventoryChipsRow
-        }
-        .padding(.vertical, 6)
-    }
-
-    private var gameChipsRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(games) { game in
-                    let isSelected = store.selectedGameSlugs.contains(game.slug.lowercased())
-                    FilterChipButton(
-                        title: game.shortName,
-                        isSelected: isSelected,
-                        systemImage: isSelected ? "checkmark" : nil
-                    ) {
-                        store.toggleGameFilter(game.slug)
+        NavigationStack {
+            Form {
+                Section("Arcades") {
+                    Toggle("Verified only", isOn: Binding(
+                        get: { store.verifiedOnly },
+                        set: { if $0 != store.verifiedOnly { store.toggleVerifiedOnly() } }
+                    ))
+                    Toggle("Working cabinets only", isOn: Binding(
+                        get: { store.workingOnly },
+                        set: { if $0 != store.workingOnly { store.toggleWorkingOnly() } }
+                    ))
+                    Picker("Minimum cabinets", selection: Binding(
+                        get: { store.minCabinets }, set: { store.updateMinCabinets($0) }
+                    )) {
+                        ForEach([0, 2, 5, 10], id: \.self) { count in
+                            Text(count == 0 ? "Any" : "\(count)+").tag(count)
+                        }
+                    }
+                    Picker("Venue status", selection: Binding(
+                        get: { store.statusFilter }, set: { store.updateStatusFilter($0) }
+                    )) {
+                        ForEach(VenueStatusFilter.allCases, id: \.self) { status in
+                            Text(status.label).tag(status)
+                        }
+                    }
+                }
+                Section("Rhythm games") {
+                    ForEach(games) { game in
+                        let selected = store.selectedGameSlugs.contains(game.slug.lowercased())
+                        Button {
+                            store.toggleGameFilter(game.slug)
+                        } label: {
+                            HStack {
+                                Text(game.name).foregroundStyle(.primary)
+                                Spacer()
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(selected ? Color.accentColor : .secondary)
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
             }
-            .padding(.horizontal, 12)
-        }
-    }
-
-    private var inventoryChipsRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                FilterChipButton(
-                    title: "Verified only",
-                    isSelected: store.verifiedOnly,
-                    systemImage: store.verifiedOnly ? "checkmark.seal.fill" : "checkmark.seal"
-                ) {
-                    store.toggleVerifiedOnly()
+            .navigationTitle("Map filters")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Reset") { store.clearAllFilters() }.disabled(!store.hasActiveFilters)
                 }
-                FilterChipButton(
-                    title: "Working only",
-                    isSelected: store.workingOnly,
-                    systemImage: store.workingOnly ? "wrench.and.screwdriver.fill" : "wrench"
-                ) {
-                    store.toggleWorkingOnly()
-                }
-                let nextMin = nextMinCabinetChoice(current: store.minCabinets)
-                FilterChipButton(
-                    title: store.minCabinets > 0 ? "\(store.minCabinets)+ cabs" : "Min cabs",
-                    isSelected: store.minCabinets > 0,
-                    systemImage: nil
-                ) {
-                    store.updateMinCabinets(nextMin)
-                }
-                let nextStatus = nextStatusChoice(current: store.statusFilter)
-                FilterChipButton(
-                    title: store.statusFilter.label,
-                    isSelected: store.statusFilter != .openAndTempClosed,
-                    systemImage: nil
-                ) {
-                    store.updateStatusFilter(nextStatus)
-                }
-                if store.hasActiveFilters {
-                    Button("Clear filters") {
-                        store.clearAllFilters()
-                    }
-                    .font(.caption.weight(.semibold))
-                    .frame(minHeight: 36)
-                    .padding(.horizontal, 8)
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
                 }
             }
-            .padding(.horizontal, 12)
         }
-    }
-
-    private func nextMinCabinetChoice(current: Int) -> Int {
-        let choices = Self.minCabinetChoices
-        guard let index = choices.firstIndex(of: current) else { return 0 }
-        return choices[(index + 1) % choices.count]
-    }
-
-    private func nextStatusChoice(current: VenueStatusFilter) -> VenueStatusFilter {
-        let allCases = VenueStatusFilter.allCases
-        guard let index = allCases.firstIndex(of: current) else { return .openAndTempClosed }
-        return allCases[(index + 1) % allCases.count]
-    }
-}
-
-private struct FilterChipButton: View {
-    let title: String
-    let isSelected: Bool
-    let systemImage: String?
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.caption2)
-                        .accessibilityHidden(true)
-                }
-                Text(title)
-                    .font(.caption.weight(.medium))
-            }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 36)
-            .foregroundStyle(isSelected ? Color.white : Color.primary)
-            .background(
-                isSelected ? RhyviaColor.terracotta : Color.secondary.opacity(0.14),
-                in: Capsule()
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 

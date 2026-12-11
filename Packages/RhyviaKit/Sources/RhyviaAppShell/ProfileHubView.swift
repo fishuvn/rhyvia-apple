@@ -137,14 +137,13 @@ public struct ProfileHubView: View {
             if let banner = moderationStore?.accountSafety.restrictionBanner {
                 Section { StatusPill(label: banner, tone: .critical) }
             }
-            Section("Account") {
-                profileHubRow(
-                    title: accountRowTitle,
-                    subtitle: accountRowSubtitle,
-                    systemImage: "person.crop.circle"
-                ) {
-                    activeSection = .account
+            Section {
+                Button { activeSection = .account } label: {
+                    ArcadeBanner(scene: .profile, title: accountRowTitle, detail: accountRowSubtitle)
                 }
+                .buttonStyle(.plain)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             }
             Section("Activity & Settings") {
                 profileHubRow(
@@ -207,9 +206,9 @@ private extension ProfileHubView {
 
     var accountRowSubtitle: String {
         if let username = profileStore?.profile?.username, !username.isEmpty {
-            return "@\(username) · Edit profile, avatar, and session"
+            return "@\(username) · Manage account"
         }
-        return "Edit profile, avatar, sign out, or delete account"
+        return "Edit profile and manage account"
     }
 
     @ViewBuilder
@@ -274,8 +273,9 @@ private extension ProfileHubView {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: systemImage)
-                    .foregroundStyle(RhyviaColor.terracotta)
-                    .frame(width: 24)
+                    .foregroundStyle(.tint)
+                    .frame(width: 36, height: 36)
+                    .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.body.weight(.semibold))
