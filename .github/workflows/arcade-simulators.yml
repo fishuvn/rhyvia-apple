@@ -13,10 +13,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+          ref: '470c814edf1e67d63b45a8bcf8c50b8f38ed4bf1'
           persist-credentials: false
       - name: Verify source
-        run: test "$(git rev-parse HEAD)" = 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+        run: test "$(git rev-parse HEAD)" = '470c814edf1e67d63b45a8bcf8c50b8f38ed4bf1'
 
       - name: Verify Xcode 27 toolchain & installed simulator runtimes
         run: |
@@ -89,10 +89,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+          ref: '470c814edf1e67d63b45a8bcf8c50b8f38ed4bf1'
           persist-credentials: false
       - name: Verify source
-        run: test "$(git rev-parse HEAD)" = 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+        run: test "$(git rev-parse HEAD)" = '470c814edf1e67d63b45a8bcf8c50b8f38ed4bf1'
 
       - name: Verify Xcode 27 toolchain & installed simulator runtimes
         run: |
@@ -180,10 +180,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+          ref: '470c814edf1e67d63b45a8bcf8c50b8f38ed4bf1'
           persist-credentials: false
       - name: Verify source
-        run: test "$(git rev-parse HEAD)" = 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+        run: test "$(git rev-parse HEAD)" = '470c814edf1e67d63b45a8bcf8c50b8f38ed4bf1'
 
       - name: Verify Xcode 27 toolchain & installed simulator runtimes
         run: |
