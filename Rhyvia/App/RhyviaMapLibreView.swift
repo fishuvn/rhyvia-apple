@@ -11,6 +11,8 @@ import RhyviaCore
 /// - Preserves OpenFreeMap / MapLibre attribution and logo controls.
 struct RhyviaMapLibreView: UIViewRepresentable {
     @Environment(\.colorScheme) private var colorScheme
+    // Match Android's initial browsing area. Only Locate Me requests a device position.
+    static let initialCenter = CLLocationCoordinate2D(latitude: 21.0285, longitude: 105.8542)
     let props: VenueMapCanvasProps
 
     private var activeStyleURL: URL? {
@@ -30,7 +32,7 @@ struct RhyviaMapLibreView: UIViewRepresentable {
         mapView.logoView.isHidden = false
         mapView.showsUserLocation = false
         mapView.setCenter(
-            CLLocationCoordinate2D(latitude: 35.6619, longitude: 139.6987),
+            Self.initialCenter,
             zoomLevel: VenueDiscoveryStore.defaultZoom,
             animated: false
         )

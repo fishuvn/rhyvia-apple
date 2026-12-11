@@ -55,6 +55,15 @@ struct RhyviaAppTests {
         #expect(YoutubeQueryBuilder.parseLevelValue("13+") == 13.7)
     }
 
+    @Test("The initial map covers the Long Biên venues at compact width without using a location fix")
+    @MainActor
+    func initialMapCoverage() {
+        let center = RhyviaMapLibreView.initialCenter
+        let halfWidth = 160.0 * 360 / (512.0 * pow(2, VenueDiscoveryStore.defaultZoom))
+        #expect(abs(center.longitude - 105.9004656) < halfWidth)
+        #expect(abs(center.latitude - 21.0267875) < 0.01)
+    }
+
     @Test("Clusters cabinet totals and separates unknown inventory on iPhone/iPad simulators")
     func verifiesCabinetClusteringOnSimulator() {
         let maimai = VenueGameAggregate(

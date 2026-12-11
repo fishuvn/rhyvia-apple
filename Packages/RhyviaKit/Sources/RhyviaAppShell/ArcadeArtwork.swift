@@ -42,6 +42,17 @@ enum ArcadeScene: CaseIterable {
 /// The artwork scales with its container, never with the length of a localized title.
 struct ArcadeArtwork: View {
     let scene: ArcadeScene
+    var catalogIndex: Int?
+
+    private var highlight: Color {
+        guard let catalogIndex else { return scene.highlight }
+        let colors: [Color] = [
+            Color(red: 0.65, green: 1, blue: 0.41), ArcadeScene.songs.highlight,
+            ArcadeScene.map.highlight, Color(red: 1, green: 0.56, blue: 0.84),
+            Color(red: 0.52, green: 0.81, blue: 1), Color(red: 1, green: 0.66, blue: 0.40)
+        ]
+        return colors[abs(catalogIndex % colors.count)]
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -77,9 +88,9 @@ struct ArcadeArtwork: View {
             var arc = Path()
             arc.addArc(center: .zero, radius: 35, startAngle: .degrees(Double(angle)),
                        endAngle: .degrees(Double(angle + 36)), clockwise: false)
-            context.stroke(arc, with: .color(scene.highlight), lineWidth: 5)
+            context.stroke(arc, with: .color(highlight), lineWidth: 5)
         }
-        context.fill(ring(25), with: .color(scene.highlight))
+        context.fill(ring(25), with: .color(highlight))
     }
 
     private func drawStars(in context: inout GraphicsContext) {

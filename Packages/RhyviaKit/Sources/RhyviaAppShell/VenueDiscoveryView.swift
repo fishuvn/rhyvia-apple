@@ -17,7 +17,7 @@ public struct VenueDiscoveryView<MapCanvas: View>: View {
     private let currentSession: () -> StoredAuthSession?
     private let mapCanvas: (VenueMapCanvasProps) -> MapCanvas
     @State private var showingFilters = false
-    @State private var showPadSidebar = true
+    @State private var showPadSidebar = false
 
     public init(
         store: VenueDiscoveryStore,
@@ -280,7 +280,7 @@ private struct VenueMapOverlayControls: View {
                 ProgressView("Updating arcades…")
                     .padding(12)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-            } else if store.hasLoadedOnce && store.qualifyingVenues.isEmpty
+            } else if includeBottomPreview && store.hasLoadedOnce && store.qualifyingVenues.isEmpty
                         && !store.areaDirty && !store.isUnconfigured && store.error == nil {
                 VStack(spacing: 6) {
                     Text(store.hasActiveFilters ? "No matching arcades" : "No arcades in this area")

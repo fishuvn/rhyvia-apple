@@ -97,7 +97,7 @@ private struct GameDirectoryCard: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 12) {
-                ArcadeArtwork(scene: .songs)
+                ArcadeArtwork(scene: .songs, catalogIndex: game.sortOrder)
                     .frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(game.name)

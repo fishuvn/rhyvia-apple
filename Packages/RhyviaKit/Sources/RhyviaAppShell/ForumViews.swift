@@ -76,23 +76,13 @@ public struct ForumDiscoveryView: View {
                 Section { StatusPill(label: restriction, tone: .critical) }
             }
             Section {
-                composeAction
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-            }
-            Section {
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        categoryFilterBar.fixedSize()
-                        Spacer()
-                        sortPickerBar.fixedSize()
-                    }
-                    VStack(alignment: .leading) {
-                        categoryFilterBar
-                        sortPickerBar
-                    }
+                VStack(spacing: 8) {
+                    composeAction
+                    topicAndSortBar
                 }
-                .buttonStyle(.borderless)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
             if let stale = store.staleBanner {
                 Section { StatusPill(label: stale, tone: .warning) }
@@ -111,7 +101,12 @@ public struct ForumDiscoveryView: View {
             threadsSection
         }
         .navigationTitle("Community")
+        #if os(iOS)
+        .searchable(text: $searchDraft, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "Search discussions")
+        #else
         .searchable(text: $searchDraft, prompt: "Search discussions")
+        #endif
         .onAppear { searchDraft = store.searchQuery }
         .onSubmit(of: .search) {
             Task { await store.loadThreads(session: currentSession(), searchQuery: searchDraft) }
@@ -152,6 +147,33 @@ public struct ForumDiscoveryView: View {
         .disabled(moderationStore?.accountSafety.isBanned == true || (guest && onSignIn == nil))
     }
 
+    private var topicAndSortBar: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                categoryFilterBar.fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                sortPickerBar.fixedSize(horizontal: true, vertical: false)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                categoryFilterBar
+                sortPickerBar
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(.subheadline.weight(.semibold))
+        .buttonStyle(.borderless)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func menuTitle(_ title: String) -> some View {
+        HStack(spacing: 6) {
+            Text(title).multilineTextAlignment(.leading)
+            Image(systemName: "chevron.down").font(.caption.bold()).accessibilityHidden(true)
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
     private var categoryFilterBar: some View {
         let selected = store.categories.first { $0.id == store.selectedCategoryID }
         return Menu {
@@ -166,29 +188,26 @@ public struct ForumDiscoveryView: View {
                 }
             }
         } label: {
-            Label(selected?.name ?? "All topics", systemImage: "number")
-                .font(.subheadline.bold())
-                .frame(minHeight: 44)
+            menuTitle(selected?.name ?? "All topics")
         }
     }
 
     private var sortPickerBar: some View {
-        Picker(
-            "Sort",
-            selection: Binding(
-                get: { store.sort },
-                set: { newSort in
-                    Task { await store.loadThreads(session: currentSession(), sort: newSort) }
-                }
-            )
-        ) {
+        Menu {
             ForEach(ForumSortOption.allCases) { option in
-                Text(option.label).tag(option)
+                Button {
+                    Task { await store.loadThreads(session: currentSession(), sort: option) }
+                } label: {
+                    if option == store.sort {
+                        Label(option.label, systemImage: "checkmark")
+                    } else {
+                        Text(option.label)
+                    }
+                }
             }
+        } label: {
+            menuTitle(store.sort.label)
         }
-        .pickerStyle(.menu)
-        .labelsHidden()
-        .frame(minHeight: 44)
     }
 
     @ViewBuilder
