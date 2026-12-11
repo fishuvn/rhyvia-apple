@@ -12,8 +12,8 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 30
     env:
-      RHYVIA_SOURCE_COMMIT: '646e9a05b15d9e99f9ca163c22003ea6d3b6bed7'
-      RHYVIA_ARTIFACT_FILE: 'RHYVIA-iOS-Staging-646e9a0.ipa'
+      RHYVIA_SOURCE_COMMIT: 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+      RHYVIA_ARTIFACT_FILE: 'RHYVIA-iOS-Staging-a628dca.ipa'
     steps:
       - name: Check out the verified app commit
         uses: actions/checkout@v4
@@ -60,24 +60,27 @@ jobs:
           mkdir -p rhyvia-encrypted
           cat > rhinvia-recipient.pem <<'RHYVIA_RECIPIENT_CERTIFICATE'
           -----BEGIN CERTIFICATE-----
-          MIID4TCCAkmgAwIBAgIJAL7jSavWB2BfMA0GCSqGSIb3DQEBCwUAMDAxLjAsBgNVBAMTJVJIWVZJ
-          QSBwcml2YXRlIHN0YWdpbmcgYnVpbGQgdHJhbnNmZXIwHhcNMjYxMjEwMDYxMzU4WhcNMjYxMjEz
-          MDYyMzU4WjAwMS4wLAYDVQQDEyVSSFlWSUEgcHJpdmF0ZSBzdGFnaW5nIGJ1aWxkIHRyYW5zZmVy
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA70aHC8Er4dtAbEHuV44K8vwcVklMv2YO
-          v+EKspI+1ceYo3FypFl2L8ePB0LVDaLVAczUh618djRnGQaz7t5jCsAJfk3Jy6dVvyI65pKGb0Hc
-          jC30/IDuhGDLi5vs+8IDFCDh1elP6XVgIQvL5Nw6JmVmraeR27zQU1TjEmBl8YKvziquFZ3J1Eu1
-          xKRh2BndbQpHiF852RjrK5LtN0gXfGyvWdmFe50l0RXuAAbh4+9kr3+zApQzBGr/d1Xgv8n+bOUb
-          5kwtX/rMFOGycDD0pIowDpPTuJXFNEp/jufkv7vLEhZeOcsQ9RFA6CRU7L2kHnLQ1SsNuycxOUCK
-          fuy0yaj1bIN+Ad7c4L50zGF4CRq/49ZoCKTiCUXwHPAFfJyYVaKnrqNWHDtuFA0Eo2Cn/on2/wMi
-          /9LRW6u+UH3m3LcxLLIhFYEN7AL2bRUsYqp4NBh3/z/woD3/hTSmo5f+o/W2v+waB65dYjRyp88K
-          Vmv85cSmMCJL+d+1hZg0+EXJAgMBAAEwDQYJKoZIhvcNAQELBQADggGBALe+Iydi505HvTLq5arE
-          1vcl9QLvUmnPNQzeC6ayYy0usWnO2g/JLRhZP/o/UApJ8FSRqcKD2w6ypBjx83ONjWtQrf03S071
-          byYHh6X9BD34YYbY5fKFVTxI2dFHyz5ip826OWmBry0J4IVQs+qc3lklyPZykovPzfKrJrOkStai
-          0krvtyPikMURotCyIGifCSS71Or/shElbfdvRsREHBS4ovVlf97UpEo6iX0MguQzXGqkrB0ivONr
-          pAGANVFGn87fH9qv/e1PifD+Z/Al3KppKAw3rTHivV8zPpHTfuK1YtWU+bJ7knhtPUq38A1rTg6d
-          aOOPRXgYoTBWaWu71tsZD0S0N4QS09eztH5y4p6GlQpHs9OmdDtk9n7ZKzG8JjeWNr5y/sBaFjTo
-          DwXYQVjalofYSPTKM22M2eBiOEJJ54cnfnr4FDvCVq3XVAHO74sCXz3nuYdljzgZrySSg2FWa6nJ
-          6zSRfhQG62S6b5E01EWMwoajezsiXjc+nBOGLg==
+          MIIDxjCCAi6gAwIBAgIIWojUQ3taA4YwDQYJKoZIhvcNAQELBQAwIzEhMB8GA1UE
+          AxMYUkhZVklBIHN0YWdpbmcgdHJhbnNwb3J0MB4XDTI2MTIxMTA3NTM1NVoXDTI2
+          MTIxNDA4MDM1NVowIzEhMB8GA1UEAxMYUkhZVklBIHN0YWdpbmcgdHJhbnNwb3J0
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA0YzOfZXOmuamkl7xV3F+
+          iByoaDknZmScnnCwkESI9TtGeeE/A5VAPwnOhJp0LLYAHnBvWStEFqZRy27fSARs
+          3XbsNYQJ77KvT/U6jp5IrsHCnHNl+H9u70VDl86QlKIb9fQlltZ2YckYLV2gDJ0I
+          F0lCuZYI5cViuoFbZpl0rHRbEuZ3Zc9GKnV8rcJGHGG0nyankHfws+/52n/G/P8h
+          4RbtOHYypa7wMwfelihuqQRc3jvQRsMUGKMozIUO8rt+15A7k9YY+H1YpKGHpXXO
+          q/Dufjn+1m40ZwVf2WH7IjmmQkX9Qb1AAnPgXAmH2H2e+SU1AuiIt3Tf1ssT7dz8
+          5brVEzB1yVG3nWY+tP70LonTFcr/jXEm+5yNglmVfIJSgjoFWkTzXU+8svPFalu9
+          kT0NJGmjWVn4ZsdGRzXZ9cfhBNIBKmkqLVhuztVB7Z1dPNf6KWcADjSid3290rv2
+          hm3oVrDCmCP4VRwn0/5QZgVSQLlyZ14w3j5PLB5f2NP1AgMBAAEwDQYJKoZIhvcN
+          AQELBQADggGBAEoX2jbNqwobj51q7Zq1f+f9WEgt6YjAKuR8MabwugJHMS5Hi+hB
+          GAroH+I0Y6SZlPBeiioAVg1H9T/EvQdMgg1nqdFIYPlBONhzxoYaU6a2SCviuNlO
+          QbV4AOdERZCdTvJJBuumepmCuXDvUpbNy1D4mRQaeBDOwps57mEHHSAE+eFD6pFK
+          9XJ6a08avmzWyCdV8fBG2lc/OiXgczlY7zMbIZ0W4OMzZLFnEXunadP88spHJd1i
+          noyLQFhwBH7JsANCSns4juj2yLNSh5O2AoPcMyOBMT8QXajdHeTwRnLDU5wXB7kd
+          GpLKs4iQPyXby6pFo4GmnOHnoX2v1LdsiZ0gCBXVac65ofCFc4Lcr3cDSHSYERCZ
+          //aB/j1YiSkGF56bLWlqwxXiOfPWxFMO9UQgv+q1jF+mltZ1knGu9Mw6MUcPR4UK
+          wcdCF+Q6h4rD1ZhBZVxus6zocB8dEUD/tYApexx/HgGdwwlSeCCbiC6a2sXcXdGc
+          mvl2WU/lhNPyVA==
           -----END CERTIFICATE-----
           RHYVIA_RECIPIENT_CERTIFICATE
           openssl smime -encrypt -binary -aes256 -outform DER \
@@ -88,8 +91,166 @@ jobs:
       - name: Upload the encrypted package
         uses: actions/upload-artifact@v4
         with:
-          name: 'rhyvia-apple-staging-646e9a0-encrypted'
+          name: 'rhyvia-apple-staging-a628dca-encrypted'
           path: ${{ runner.temp }}/rhyvia-encrypted/
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+
+  verify:
+    name: Xcode 27, SwiftLint, Swift 6 Strict Concurrency, iPhone & iPad Simulator Tests (iOS 27)
+    runs-on: xcode-27
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+          persist-credentials: false
+      - name: Confirm design revision
+        run: test "$(git rev-parse HEAD)" = 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+
+      - name: Verify Xcode 27 toolchain & installed simulator runtimes
+        run: |
+          XCODE_VER="$(xcodebuild -version)"
+          echo "$XCODE_VER"
+          swift --version
+          xcrun simctl list runtimes
+          if ! printf '%s\n' "$XCODE_VER" | grep -qE "^Xcode 27\."; then
+            echo "ERROR: Expected Xcode 27 toolchain on xcode-27 runner." >&2
+            exit 1
+          fi
+
+      - name: Security & Privacy Policy Gate (zero secrets, no Always location, no ATS bypass)
+        run: |
+          if grep -rnE "service_role|NSLocationAlwaysAndWhenInUseUsageDescription|NSUserTrackingUsageDescription|NSAllowsArbitraryLoads" Rhyvia/ Packages/ Config/; then
+            echo "Prohibited privacy key, ATS bypass, or secret marker detected." >&2
+            exit 1
+          fi
+          test -f Rhyvia/PrivacyInfo.xcprivacy
+          plutil -lint Rhyvia/Info.plist
+          plutil -lint Rhyvia/PrivacyInfo.xcprivacy
+          plutil -lint Rhyvia/Rhyvia.entitlements
+
+      - name: Install SwiftLint & XcodeGen
+        run: brew install swiftlint xcodegen
+
+      - name: Run SwiftLint (strict)
+        run: swiftlint lint --strict
+
+      - name: Resolve iOS 27 iPhone & iPadOS 27 iPad simulators
+        id: sims
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          def pick(keyword):
+              for prefix in ("iOS-27", "iOS-"):
+                  for rt, devs in sorted(data["devices"].items(), reverse=True):
+                      if prefix in rt:
+                          for d in devs:
+                              if keyword in d.get("name", "") and d.get("isAvailable"):
+                                  return d["udid"], f"{d['name']} ({rt.split('.')[-1]})"
+              raise SystemExit(f"No available {keyword} simulator found")
+          iphone_id, iphone_label = pick("iPhone")
+          ipad_id, ipad_label = pick("iPad")
+          print(f"iphone_udid={iphone_id}")
+          print(f"iphone_label={iphone_label}")
+          print(f"ipad_udid={ipad_id}")
+          print(f"ipad_label={ipad_label}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - name: Run RhyviaKit Swift 6 Package Tests on iOS 27 Simulator (Strict Concurrency Complete)
+        working-directory: Packages/RhyviaKit
+        run: |
+          xcodebuild test \
+            -scheme RhyviaKit-Package \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.iphone_udid }}" \
+            -resultBundlePath ../../build/RhyviaKit-iOS27.xcresult \
+            -collect-test-diagnostics never \
+            SWIFT_STRICT_CONCURRENCY=complete \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Generate Xcode project from pinned project.yml
+        run: xcodegen generate
+
+      - name: Build & Test on iPhone Simulator (iOS 27)
+        run: |
+          echo "Testing on ${{ steps.sims.outputs.iphone_label }}"
+          xcodebuild test \
+            -project Rhyvia.xcodeproj \
+            -scheme Rhyvia \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.iphone_udid }}" \
+            -resultBundlePath build/iPhone-iOS27.xcresult \
+            -collect-test-diagnostics never \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build & Test on iPad Simulator (iPadOS 27)
+        run: |
+          echo "Testing on ${{ steps.sims.outputs.ipad_label }}"
+          xcodebuild test \
+            -project Rhyvia.xcodeproj \
+            -scheme Rhyvia \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.ipad_udid }}" \
+            -resultBundlePath build/iPad-iPadOS27.xcresult \
+            -collect-test-diagnostics never \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Inspect resolved SwiftPM dependency graph (Package.resolved)
+        if: always()
+        run: |
+          RESOLVED="Rhyvia.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          if [[ -f "$RESOLVED" ]]; then
+            mkdir -p build
+            cp "$RESOLVED" build/Package.resolved
+            cat "$RESOLVED"
+          else
+            echo "Package.resolved not found at $RESOLVED"
+          fi
+
+
+  verify-ios-26:
+    name: iPhone Simulator Navigation & Safe Area Tests (iOS 26)
+    runs-on: macos-26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+          persist-credentials: false
+      - name: Confirm design revision
+        run: test "$(git rev-parse HEAD)" = 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+
+      - name: Verify Xcode toolchain & iOS 26 simulator runtimes
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project from pinned project.yml
+        run: xcodegen generate
+
+      - name: Build & Test on iPhone Simulator (iOS 26)
+        run: |
+          IPHONE26_UDID=$(python3 - <<'PY'
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          for rt, devs in sorted(data["devices"].items(), reverse=True):
+              if "iOS-26" in rt:
+                  for d in devs:
+                      if "iPhone" in d.get("name", "") and d.get("isAvailable"):
+                          print(d["udid"])
+                          raise SystemExit(0)
+          raise SystemExit("No available iOS 26 iPhone simulator found on macos-26 runner")
+          PY
+          )
+          echo "Selected iOS 26 iPhone simulator UDID: $IPHONE26_UDID"
+          xcodebuild test \
+            -project Rhyvia.xcodeproj \
+            -scheme Rhyvia \
+            -destination "platform=iOS Simulator,id=$IPHONE26_UDID" \
+            -resultBundlePath build/iPhone-iOS26.xcresult \
+            -collect-test-diagnostics never \
+            CODE_SIGNING_ALLOWED=NO
