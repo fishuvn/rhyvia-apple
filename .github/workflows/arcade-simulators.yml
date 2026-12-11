@@ -1,0 +1,266 @@
+name: Verify arcade layouts on iOS 27
+on:
+  push:
+    branches: ['ci/staging-package-186f40c-8a8f91']
+    paths: ['.github/workflows/arcade-simulators.yml']
+permissions:
+  contents: read
+jobs:
+  RhyviaKit:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+          persist-credentials: false
+      - name: Verify source
+        run: test "$(git rev-parse HEAD)" = 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+
+      - name: Verify Xcode 27 toolchain & installed simulator runtimes
+        run: |
+          XCODE_VER="$(xcodebuild -version)"
+          echo "$XCODE_VER"
+          swift --version
+          xcrun simctl list runtimes
+          if ! printf '%s\n' "$XCODE_VER" | grep -qE "^Xcode 27\."; then
+            echo "ERROR: Expected Xcode 27 toolchain on xcode-27 runner." >&2
+            exit 1
+          fi
+
+      - name: Security & Privacy Policy Gate (zero secrets, no Always location, no ATS bypass)
+        run: |
+          if grep -rnE "service_role|NSLocationAlwaysAndWhenInUseUsageDescription|NSUserTrackingUsageDescription|NSAllowsArbitraryLoads" Rhyvia/ Packages/ Config/; then
+            echo "Prohibited privacy key, ATS bypass, or secret marker detected." >&2
+            exit 1
+          fi
+          test -f Rhyvia/PrivacyInfo.xcprivacy
+          plutil -lint Rhyvia/Info.plist
+          plutil -lint Rhyvia/PrivacyInfo.xcprivacy
+          plutil -lint Rhyvia/Rhyvia.entitlements
+
+      - name: Install SwiftLint & XcodeGen
+        run: brew install swiftlint xcodegen
+
+      - name: Run SwiftLint (strict)
+        run: swiftlint lint --strict
+
+      - name: Resolve iOS 27 iPhone & iPadOS 27 iPad simulators
+        id: sims
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          def pick(keyword):
+              for prefix in ("iOS-27-1", "iOS-27-0", "iOS-27"):
+                  for rt, devs in sorted(data["devices"].items(), reverse=True):
+                      if prefix in rt:
+                          for d in devs:
+                              if keyword in d.get("name", "") and "Duo" not in d["name"] and d.get("isAvailable"):
+                                  return d["udid"], f"{d['name']} ({rt.split('.')[-1]})"
+              raise SystemExit(f"No available {keyword} simulator found")
+          iphone_id, iphone_label = pick("iPhone")
+          ipad_id, ipad_label = pick("iPad")
+          print(f"iphone_udid={iphone_id}")
+          print(f"iphone_label={iphone_label}")
+          print(f"ipad_udid={ipad_id}")
+          print(f"ipad_label={ipad_label}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - name: Preboot simulator
+        run: xcrun simctl bootstatus "${{ steps.sims.outputs.iphone_udid }}" -b
+      - name: Run RhyviaKit Swift 6 Package Tests on iOS 27 Simulator (Strict Concurrency Complete)
+        working-directory: Packages/RhyviaKit
+        run: |
+          xcodebuild test -parallel-testing-enabled NO \
+            -scheme RhyviaKit-Package \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.iphone_udid }}" \
+            -resultBundlePath ../../build/RhyviaKit-iOS27.xcresult \
+            -collect-test-diagnostics never \
+            SWIFT_STRICT_CONCURRENCY=complete \
+            CODE_SIGNING_ALLOWED=NO
+
+  iPhone:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+          persist-credentials: false
+      - name: Verify source
+        run: test "$(git rev-parse HEAD)" = 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+
+      - name: Verify Xcode 27 toolchain & installed simulator runtimes
+        run: |
+          XCODE_VER="$(xcodebuild -version)"
+          echo "$XCODE_VER"
+          swift --version
+          xcrun simctl list runtimes
+          if ! printf '%s\n' "$XCODE_VER" | grep -qE "^Xcode 27\."; then
+            echo "ERROR: Expected Xcode 27 toolchain on xcode-27 runner." >&2
+            exit 1
+          fi
+
+      - name: Security & Privacy Policy Gate (zero secrets, no Always location, no ATS bypass)
+        run: |
+          if grep -rnE "service_role|NSLocationAlwaysAndWhenInUseUsageDescription|NSUserTrackingUsageDescription|NSAllowsArbitraryLoads" Rhyvia/ Packages/ Config/; then
+            echo "Prohibited privacy key, ATS bypass, or secret marker detected." >&2
+            exit 1
+          fi
+          test -f Rhyvia/PrivacyInfo.xcprivacy
+          plutil -lint Rhyvia/Info.plist
+          plutil -lint Rhyvia/PrivacyInfo.xcprivacy
+          plutil -lint Rhyvia/Rhyvia.entitlements
+
+      - name: Install SwiftLint & XcodeGen
+        run: brew install swiftlint xcodegen
+
+      - name: Run SwiftLint (strict)
+        run: swiftlint lint --strict
+
+      - name: Resolve iOS 27 iPhone & iPadOS 27 iPad simulators
+        id: sims
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          def pick(keyword):
+              for prefix in ("iOS-27-1", "iOS-27-0", "iOS-27"):
+                  for rt, devs in sorted(data["devices"].items(), reverse=True):
+                      if prefix in rt:
+                          for d in devs:
+                              if keyword in d.get("name", "") and "Duo" not in d["name"] and d.get("isAvailable"):
+                                  return d["udid"], f"{d['name']} ({rt.split('.')[-1]})"
+              raise SystemExit(f"No available {keyword} simulator found")
+          iphone_id, iphone_label = pick("iPhone")
+          ipad_id, ipad_label = pick("iPad")
+          print(f"iphone_udid={iphone_id}")
+          print(f"iphone_label={iphone_label}")
+          print(f"ipad_udid={ipad_id}")
+          print(f"ipad_label={ipad_label}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - name: Preboot simulator
+        run: xcrun simctl bootstatus "${{ steps.sims.outputs.iphone_udid }}" -b
+      - name: Generate Xcode project from pinned project.yml
+        run: xcodegen generate
+
+      - name: Build & Test on iPhone Simulator (iOS 27)
+        run: |
+          echo "Testing on ${{ steps.sims.outputs.iphone_label }}"
+          xcodebuild test -parallel-testing-enabled NO \
+            -project Rhyvia.xcodeproj \
+            -scheme Rhyvia \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.iphone_udid }}" \
+            -resultBundlePath build/iPhone-iOS27.xcresult \
+            -collect-test-diagnostics never \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Inspect resolved SwiftPM dependency graph (Package.resolved)
+        if: always()
+        run: |
+          RESOLVED="Rhyvia.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          if [[ -f "$RESOLVED" ]]; then
+            mkdir -p build
+            cp "$RESOLVED" build/Package.resolved
+            cat "$RESOLVED"
+          else
+            echo "Package.resolved not found at $RESOLVED"
+          fi
+
+  iPad:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+          persist-credentials: false
+      - name: Verify source
+        run: test "$(git rev-parse HEAD)" = 'a628dca88ab81919d7b0d8c21ab3db192b418579'
+
+      - name: Verify Xcode 27 toolchain & installed simulator runtimes
+        run: |
+          XCODE_VER="$(xcodebuild -version)"
+          echo "$XCODE_VER"
+          swift --version
+          xcrun simctl list runtimes
+          if ! printf '%s\n' "$XCODE_VER" | grep -qE "^Xcode 27\."; then
+            echo "ERROR: Expected Xcode 27 toolchain on xcode-27 runner." >&2
+            exit 1
+          fi
+
+      - name: Security & Privacy Policy Gate (zero secrets, no Always location, no ATS bypass)
+        run: |
+          if grep -rnE "service_role|NSLocationAlwaysAndWhenInUseUsageDescription|NSUserTrackingUsageDescription|NSAllowsArbitraryLoads" Rhyvia/ Packages/ Config/; then
+            echo "Prohibited privacy key, ATS bypass, or secret marker detected." >&2
+            exit 1
+          fi
+          test -f Rhyvia/PrivacyInfo.xcprivacy
+          plutil -lint Rhyvia/Info.plist
+          plutil -lint Rhyvia/PrivacyInfo.xcprivacy
+          plutil -lint Rhyvia/Rhyvia.entitlements
+
+      - name: Install SwiftLint & XcodeGen
+        run: brew install swiftlint xcodegen
+
+      - name: Run SwiftLint (strict)
+        run: swiftlint lint --strict
+
+      - name: Resolve iOS 27 iPhone & iPadOS 27 iPad simulators
+        id: sims
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          def pick(keyword):
+              for prefix in ("iOS-27-1", "iOS-27-0", "iOS-27"):
+                  for rt, devs in sorted(data["devices"].items(), reverse=True):
+                      if prefix in rt:
+                          for d in devs:
+                              if keyword in d.get("name", "") and "Duo" not in d["name"] and d.get("isAvailable"):
+                                  return d["udid"], f"{d['name']} ({rt.split('.')[-1]})"
+              raise SystemExit(f"No available {keyword} simulator found")
+          iphone_id, iphone_label = pick("iPhone")
+          ipad_id, ipad_label = pick("iPad")
+          print(f"iphone_udid={iphone_id}")
+          print(f"iphone_label={iphone_label}")
+          print(f"ipad_udid={ipad_id}")
+          print(f"ipad_label={ipad_label}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - name: Preboot simulator
+        run: xcrun simctl bootstatus "${{ steps.sims.outputs.ipad_udid }}" -b
+      - name: Generate Xcode project from pinned project.yml
+        run: xcodegen generate
+
+      - name: Build & Test on iPad Simulator (iPadOS 27)
+        run: |
+          echo "Testing on ${{ steps.sims.outputs.ipad_label }}"
+          xcodebuild test -parallel-testing-enabled NO \
+            -project Rhyvia.xcodeproj \
+            -scheme Rhyvia \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.ipad_udid }}" \
+            -resultBundlePath build/iPad-iPadOS27.xcresult \
+            -collect-test-diagnostics never \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Inspect resolved SwiftPM dependency graph (Package.resolved)
+        if: always()
+        run: |
+          RESOLVED="Rhyvia.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          if [[ -f "$RESOLVED" ]]; then
+            mkdir -p build
+            cp "$RESOLVED" build/Package.resolved
+            cat "$RESOLVED"
+          else
+            echo "Package.resolved not found at $RESOLVED"
+          fi
+
